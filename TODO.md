@@ -1,12 +1,12 @@
 # Mini PEV Check — to-do list
 
-_Last updated: December 9, 2026. Event: The Mini PEV Games 2027 — Saturday, February 20, 2027, The Demo Room, Toronto._
+_Last updated: December 10, 2026. Event: The Mini PEV Games 2027 — Saturday, February 20, 2027, The Demo Room, Toronto._
 
 ## Where things stand
 
 - Expo app (SDK 58) that runs in Expo Go and in a web browser, branded to match eriderracing.ca.
 - Live Supabase database (`perrzxaevntlxoymmpuq`, Canada). All crew devices sync live; changes made offline are queued and sent later.
-- Crew sign in by picking their name from a dropdown and typing their name as the password. Admin: **Leo**.
+- Crew sign in with their name + a 4–8 digit PIN that an admin sets (Settings → Manage crew). Admin: **Leo**.
 - Phone numbers and emails are **not collected** in this build (`collectContactInfo: false` in `src/lib/config.ts`; code kept). Stored ones were cleared.
 - All code is on GitHub: `isthatlion/PEV-GAMES-CHECK-IN`, branch `main`.
 
@@ -16,10 +16,37 @@ _Last updated: December 9, 2026. Event: The Mini PEV Games 2027 — Saturday, Fe
 - [ ] **Real waiver text.** `CONFIG.waivers` in `src/lib/config.ts` still has placeholder wording. Replace it with the official racer and general waivers, then bump `waiverVersion`.
 - [x] **Web version on GitHub Pages:** https://isthatlion.github.io/PEV-GAMES-CHECK-IN/ (rebuilds on every push to `main`; see `.github/workflows/deploy-web.yml`).
 - [ ] **Optional: also link it from a secret crew path** on eriderracing.ca. Still need to know what the site is hosted on (Squarespace, Wix, WordPress, Netlify, etc.). Then: `npx expo export -p web` and host the `dist/` folder there, or on its own address that the secret link points to.
-- [ ] **Add the crew** in Settings → Manage crew (names only), and decide who else should be an admin.
+- [ ] **Set PINs** for Brett, Karan, Sawm and Shira in Settings → Manage crew, and make your second admin.
+- [ ] **Supabase → Authentication → Sign In / Providers:** turn off "Allow new users to sign up". Extra safety; the app no longer needs it.
 - [ ] **Test live sync with two devices:** phone (Expo Go) plus computer. Register on one and check it appears on the other. Then test Airplane Mode: make changes offline, reconnect, and confirm they arrive.
 - [ ] **Erase the test data** before event day: Settings → Erase all data, admins only.
 - [ ] **Keep Supabase awake.** Free projects pause after about a week with no activity. Open the app, or the Supabase dashboard, in the days before the event, and check that it is active on the morning of the race.
+
+### Friend's review (Dec 10): phases 2–5
+Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only tools with typed word (#16, #17), live/offline light (#21).
+
+**Phase 2: bugs**
+- [ ] #2 Signature box: parts of the white box don't take a signature (likely touches landing on the hint text or on drawn lines).
+- [ ] #14 Bib number: digits only.
+- [ ] #3 CSV export: readable local dates (`2026-12-10 11:54`); consider a real Excel `.xlsx` file for column widths and wrapping.
+- [ ] #1 Re-inspection: only the items that failed need to be passed again.
+- [ ] #7 / #8 Filters reset to default when leaving a page; add a "Clear filters" button.
+
+**Phase 3: dashboard**
+- [ ] #10 / #6 Collapsible section per type of person (racer, volunteer, staff, spectator) with the numbers relevant to each.
+- [ ] #5 Green box when all clear, red when something needs attention (racer card is red even when everyone is cleared).
+
+**Phase 4: forms**
+- [ ] #13 Star on required fields + legend.
+- [ ] #12 Device brand/model dropdown with "Other" for custom entry.
+- [ ] #15 Emergency contact: first name, last name, phone, optional second contact. Needs a decision: reverses "no phone numbers" (`collectContactInfo`).
+- [ ] #4 "Pass remaining" button on inspections (not a blind "Pass all": it's a safety check).
+
+**Phase 5: features**
+- [ ] #18 Area owners (waiver, check-in, device, gear) picked from the crew list; filter Needs attention by owner.
+- [ ] #22 Automatic Supabase keep-alive (scheduled GitHub job).
+- [ ] #9 Paper backup kit: printable check-in sheet, blank waiver and inspection forms, regular exports.
+- [ ] #11 Side menu on wide screens only (optional; keep bottom tabs on phones).
 
 ### Decisions to make
 - [ ] How long to keep waivers and records after the event. Check with whoever writes the waiver.
@@ -32,7 +59,7 @@ _Last updated: December 9, 2026. Event: The Mini PEV Games 2027 — Saturday, Fe
 
 ## Good to know
 
-- Sign-in by name is for **tracking who did what**, not security: anyone with the crew link can pick a name. This was a deliberate choice.
-- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, then (optional) `03-clear-contact-info.sql`. Then turn off "Confirm email" (Authentication → Sign In / Providers → Email).
+- Sign-in: name + PIN. Only admins can create logins (by setting a PIN). A new PIN signs that person out everywhere.
+- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first). Then turn off "Confirm email" (Authentication → Sign In / Providers → Email).
 - Settings live in `.env.local`, which is not in git; see `.env.example`. Without it, the app runs in device-only mode with the passcode from `config.ts`.
 - To run locally: `npx expo start --port 8082`, then scan the QR code with Expo Go, or open http://localhost:8082.
