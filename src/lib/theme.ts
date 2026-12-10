@@ -46,10 +46,10 @@ export const font = {
 export const radius = 2;
 export const maxWidth = 980;
 
+// Copied from eriderracing.ca/assets so they show even without internet at the venue.
 export const logos = {
-  // Hosted on the organizer's site. TODO: bundle copies in assets/ so they show without internet.
-  games: 'https://eriderracing.ca/assets/mpg-logo.png', // 1036 × 912
-  erider: 'https://eriderracing.ca/assets/logo.png', // 1489 × 316
+  games: require('../../assets/brand/mini-pev-games-logo.png'), // 1036 × 912
+  erider: require('../../assets/brand/erider-racing-logo.png'), // 1489 × 316
 };
 
 /** Shared look for the top bars (stack and tabs). */

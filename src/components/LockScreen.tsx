@@ -21,7 +21,7 @@ export function LockScreen() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled">
         <View style={s.inner}>
-          <Image source={{ uri: logos.games }} style={s.logo} resizeMode="contain" accessibilityLabel="The Mini PEV Games logo" />
+          <Image source={logos.games} style={s.logo} resizeMode="contain" accessibilityLabel="The Mini PEV Games logo" />
           <Eyebrow style={{ textAlign: 'center' }}>
             {CONFIG.event.shortDate} · {CONFIG.event.venue}
           </Eyebrow>
@@ -42,7 +42,7 @@ export function LockScreen() {
             <ErrorText>{err}</ErrorText>
             <Button title="Enter" variant="primary" onPress={submit} style={{ marginTop: 4 }} />
           </Card>
-          <Image source={{ uri: logos.erider }} style={s.erider} resizeMode="contain" accessibilityLabel="E-Rider Racing" />
+          <Image source={logos.erider} style={s.erider} resizeMode="contain" accessibilityLabel="E-Rider Racing" />
           <Text style={s.foot}>Crew access only</Text>
         </View>
       </ScrollView>

@@ -11,7 +11,7 @@ function TabIcon({ name, color, size }: { name: IconName; color: unknown; size: 
 function GamesLogo() {
   return (
     <Image
-      source={{ uri: logos.games }}
+      source={logos.games}
       style={{ width: 40, height: 35, marginRight: 14 }}
       resizeMode="contain"
       accessibilityLabel="The Mini PEV Games"
