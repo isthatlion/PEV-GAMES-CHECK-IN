@@ -32,9 +32,18 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 - [x] #1 Re-inspection keeps the items that passed; failed items are marked RE-CHECK.
 - [x] #7 / #8 People filters reset when you leave the page; "Clear filters" button + "Showing X of Y".
 
-**Phase 3: dashboard**
-- [ ] #10 / #6 Collapsible section per type of person (racer, volunteer, staff, spectator) with the numbers relevant to each.
-- [ ] #5 Green box when all clear, red when something needs attention (racer card is red even when everyone is cleared).
+**Phase 3: dashboard** ⏸ PENDING: planned Dec 10, revisit later
+- [ ] #10 / #6 One collapsible section per group (Racers, Volunteers, Staff, Spectators).
+  - Header: group name + "7 / 9 cleared" + coloured bar; tap to open/close; remember open/closed per phone.
+  - Inside: each step spelled out with a progress bar. Racers: Waiver signed, Checked in, Device passed, Gear passed, Cleared to race. Others: Waiver signed, Checked in, Cleared.
+  - Each section has its own short Needs-attention list + "See all racers" link.
+  - Top of page: one headline status ("ALL CLEAR" green / "3 need attention"); the four stat boxes go.
+- [ ] #5 Status colours mean something: green = all cleared, amber = still in progress, red = failed inspection / problem. Brand red no longer used on status boxes.
+  - Cause found: the "Racers cleared to race" box is red only because it uses the brand colour.
+- Decisions before starting:
+  - [ ] Which sections open by default (suggested: Racers open, others closed)?
+  - [ ] Spectators: waiver + check-in like volunteers, or only counted?
+  - [ ] Amber for "not done yet" + red for failures, or red/green only?
 
 **Phase 4: forms**
 - [ ] #13 Star on required fields + legend.
