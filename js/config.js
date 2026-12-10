@@ -1,0 +1,83 @@
+/*
+ * Mini PEV Check — event configuration.
+ * Edit this file to change the passcode, roles, checklists and waiver text.
+ */
+const CONFIG = {
+  appName: 'Mini PEV Check',
+  defaultEventName: 'Mini PEV Race',
+
+  // PROTOTYPE ONLY: this passcode is visible to anyone who reads the page source.
+  // Real crew logins come when we add the shared online database.
+  crewPasscode: 'pevcrew',
+
+  // A person can't be checked in until their waiver is signed (or a paper one is on file).
+  requireWaiverBeforeCheckin: true,
+
+  // Bump this whenever the waiver wording changes, so you know who signed which version.
+  waiverVersion: '2026-draft-1',
+
+  roles: [
+    { id: 'racer', label: 'Racer', plural: 'Racers' },
+    { id: 'volunteer', label: 'Volunteer', plural: 'Volunteers' },
+    { id: 'staff', label: 'Staff', plural: 'Staff' },
+    { id: 'spectator', label: 'Spectator', plural: 'Spectators' },
+  ],
+
+  deviceTypes: [
+    'Electric skateboard',
+    'Onewheel / one-wheeled board',
+    'Electric unicycle (EUC)',
+    'Electric scooter',
+    'Other',
+  ],
+
+  // Every item must be marked Pass (or N/A where allowed) for the racer's device to pass.
+  deviceChecklist: [
+    { id: 'brakes', label: 'Brakes / regen braking', hint: 'Stops smoothly and reliably on a test roll' },
+    { id: 'throttle', label: 'Throttle / remote', hint: 'Returns to neutral, no sticking; remote paired and charged' },
+    { id: 'battery', label: 'Battery & enclosure', hint: 'No swelling, cracks, exposed wires or loose connectors' },
+    { id: 'wheels', label: 'Tires / wheels', hint: 'Inflated, no cuts or flat spots, bearings spin smoothly' },
+    { id: 'hardware', label: 'Frame & hardware', hint: 'Trucks, axles, folding latch and bolts tight; no cracks' },
+    { id: 'power', label: 'Power off', hint: 'Device powers down on command' },
+    { id: 'charge', label: 'Charge level', hint: 'Enough charge to finish the race safely' },
+    { id: 'lights', label: 'Lights', hint: 'Front and rear lights working (if required)', allowNA: true },
+  ],
+
+  gearChecklist: [
+    { id: 'helmet', label: 'Helmet', hint: 'Certified, snug fit, strap buckled, no cracks' },
+    { id: 'gloves', label: 'Gloves / wrist guards', hint: 'Palm sliders or wrist protection' },
+    { id: 'knees', label: 'Knee pads' },
+    { id: 'elbows', label: 'Elbow pads' },
+    { id: 'shoes', label: 'Closed-toe footwear' },
+    { id: 'body', label: 'Body armour / riding jacket', allowNA: true },
+  ],
+
+  // PLACEHOLDER TEXT — replace with your lawyer-approved waivers before the event.
+  waivers: {
+    racer: `PLACEHOLDER — REPLACE WITH YOUR OFFICIAL RACER WAIVER
+
+I understand that riding and racing a personal electric vehicle (PEV) is a hazardous activity that can result in serious injury or death. I voluntarily assume all risks of participating in this event.
+
+I confirm that my device is in safe working order, that I will wear all required protective gear at all times while on the course, and that I will follow the instructions of race officials, staff and volunteers.
+
+I release the event organizers, staff, volunteers, sponsors and venue from liability for any injury, loss or damage arising from my participation, to the fullest extent permitted by law.
+
+I consent to emergency medical treatment if needed and to being photographed or filmed for event purposes.`,
+
+    volunteer: `PLACEHOLDER — REPLACE WITH YOUR OFFICIAL VOLUNTEER WAIVER
+
+I am volunteering at this event and understand that it involves fast-moving electric vehicles. I will stay in assigned areas, follow the directions of event staff, and wear any safety equipment provided to me.
+
+I release the event organizers, staff, sponsors and venue from liability for any injury, loss or damage arising from my volunteering, to the fullest extent permitted by law.`,
+
+    staff: `PLACEHOLDER — REPLACE WITH YOUR OFFICIAL STAFF AGREEMENT
+
+I am working at this event and understand that it involves fast-moving electric vehicles. I will follow the event safety plan and the directions of the event lead.`,
+
+    default: `PLACEHOLDER — REPLACE WITH YOUR OFFICIAL SPECTATOR WAIVER
+
+I understand that this event involves fast-moving electric vehicles and that spectating carries a risk of injury. I will stay behind barriers and in designated spectator areas, and follow the instructions of event staff and volunteers.
+
+I release the event organizers, staff, volunteers, sponsors and venue from liability for any injury, loss or damage arising from my attendance, to the fullest extent permitted by law.`,
+  },
+};
