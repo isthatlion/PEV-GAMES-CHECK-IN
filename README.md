@@ -42,7 +42,7 @@ Web version while developing: open http://localhost:8082
 - `src/components/` — shared UI, signature pad, person form
 - `src/lib/` — config, data types, rules (`logic.ts`), storage (`store.tsx`)
 
-## ⚠️ Prototype limits
+## Data, sign-in and limits
 
 1. **Live database (Supabase).** All crew devices share one database and update live. Changes made with no
    connection are saved on the device and sent when it reconnects. Setup: copy `.env.example` to `.env.local`
