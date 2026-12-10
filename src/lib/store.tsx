@@ -48,6 +48,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const [d, c] = await Promise.all([AsyncStorage.getItem(DATA_KEY), AsyncStorage.getItem(CREW_KEY)]);
         const parsed = d ? (JSON.parse(d) as EventData) : null;
         if (parsed && Array.isArray(parsed.people)) {
+          // Early test builds saved a generic name; switch those to the real event.
+          if (parsed.eventName === 'Mini PEV Race') parsed.eventName = CONFIG.defaultEventName;
           dataRef.current = parsed;
           setData(parsed);
         }

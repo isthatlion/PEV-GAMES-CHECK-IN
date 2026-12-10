@@ -24,7 +24,10 @@
       "output": "single",
       "name": "Mini PEV Check"
     },
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
     "experiments": {
       "typedRoutes": false
     }

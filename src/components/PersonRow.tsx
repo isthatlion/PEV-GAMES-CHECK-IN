@@ -1,14 +1,14 @@
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fullName, isCleared, steps } from '@/lib/logic';
-import { colors } from '@/lib/theme';
+import { colors, font } from '@/lib/theme';
 import type { Person } from '@/lib/types';
 import { Bib, RoleBadge, StepPills } from './ui';
 
 export function PersonRow({ p, reason }: { p: Person; reason?: string }) {
   return (
     <Link href={{ pathname: '/person/[id]', params: { id: p.id } }} asChild>
-      <Pressable style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
+      <Pressable style={s.row}>
         <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 160 }}>
           <View style={s.line}>
             <Text style={s.name}>{fullName(p)}</Text>
@@ -32,19 +32,16 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.card,
-    borderRadius: 12,
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: colors.line,
     paddingHorizontal: 14,
     paddingVertical: 12,
     marginBottom: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
   },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  name: { fontWeight: '700', fontSize: 16, color: colors.ink },
-  ok: { color: colors.ok, fontWeight: '700', fontSize: 13 },
-  warn: { color: colors.warn, fontWeight: '700', fontSize: 13 },
+  name: { fontFamily: font.display, fontSize: 24, letterSpacing: 0.8, color: colors.ink, paddingTop: 2 },
+  ok: { color: colors.ok, fontFamily: font.semibold, fontSize: 13 },
+  warn: { color: colors.warn, fontFamily: font.semibold, fontSize: 13 },
   chev: { color: colors.muted, fontSize: 24 },
 });

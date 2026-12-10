@@ -6,7 +6,7 @@ import { Button, Card, Chip, P } from '@/components/ui';
 import { CONFIG } from '@/lib/config';
 import { fullName, isCleared } from '@/lib/logic';
 import { useStore } from '@/lib/store';
-import { colors, maxWidth } from '@/lib/theme';
+import { colors, font, maxWidth } from '@/lib/theme';
 
 type Status = 'all' | 'pending' | 'cleared';
 
@@ -48,7 +48,9 @@ export default function People() {
         value={q}
         onChangeText={setQ}
         placeholder="Search name, bib #, phone, device…"
-        placeholderTextColor="#9CA3AF"
+        placeholderTextColor={colors.placeholder}
+        keyboardAppearance="dark"
+        selectionColor={colors.brandBright}
         autoCorrect={false}
         clearButtonMode="while-editing"
       />
@@ -94,12 +96,13 @@ const s = StyleSheet.create({
   content: { padding: 14, paddingBottom: 40, width: '100%', maxWidth, alignSelf: 'center' },
   search: {
     borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 10,
+    borderColor: colors.lineStrong,
+    borderRadius: 2,
+    fontFamily: font.medium,
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 16,
-    backgroundColor: '#fff',
+    backgroundColor: colors.field,
     color: colors.ink,
     marginBottom: 10,
   },

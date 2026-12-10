@@ -1,24 +1,24 @@
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PersonRow } from '@/components/PersonRow';
-import { Button, Card, H1, H2, P, RoleBadge, Screen } from '@/components/ui';
+import { Button, Card, Eyebrow, H1, H2, P, RoleBadge, Screen } from '@/components/ui';
 import { CONFIG } from '@/lib/config';
 import { attentionReason, isCleared } from '@/lib/logic';
 import { useStore } from '@/lib/store';
-import { colors } from '@/lib/theme';
+import { colors, font } from '@/lib/theme';
 import type { Person } from '@/lib/types';
 
 function Stat({ label, value, of, hero }: { label: string; value: number; of: number; hero?: boolean }) {
   const pct = of ? Math.round((value / of) * 100) : 0;
   return (
-    <View style={[s.stat, hero && { backgroundColor: colors.ink }]}>
-      <Text style={[s.statLabel, hero && { color: '#9CA3AF' }]}>{label}</Text>
-      <Text style={[s.statValue, hero && { color: '#fff' }]}>
+    <View style={[s.stat, hero && s.hero]}>
+      <Text style={[s.statLabel, hero && { color: colors.brandBright }]}>{label}</Text>
+      <Text style={s.statValue}>
         {value}
-        <Text style={[s.statOf, hero && { color: '#9CA3AF' }]}> / {of}</Text>
+        <Text style={s.statOf}> / {of}</Text>
       </Text>
-      <View style={[s.bar, hero && { backgroundColor: '#374151' }]}>
-        <View style={[s.barFill, { width: `${pct}%` }, hero && { backgroundColor: colors.brand }]} />
+      <View style={s.bar}>
+        <View style={[s.barFill, { width: `${pct}%` }, hero && { backgroundColor: colors.brandBright }]} />
       </View>
     </View>
   );
@@ -30,12 +30,19 @@ export default function Dashboard() {
   const racers = people.filter((p) => p.role === 'racer');
   const count = (list: Person[], f: (p: Person) => unknown) => list.filter(f).length;
   const attention = people.map((p) => ({ p, why: attentionReason(p) })).filter((x) => x.why);
+  // Two-tone headline like the event site: "THE MINI" + red "PEV GAMES 2027".
+  const words = data.eventName.toUpperCase().split(' ');
+  const lead = words.slice(0, Math.floor(words.length / 2)).join(' ');
+  const accent = words.slice(Math.floor(words.length / 2)).join(' ');
 
   return (
     <Screen>
-      <View style={{ marginBottom: 14 }}>
-        <H1>{data.eventName}</H1>
-        <P muted>Signed in as {crewName}</P>
+      <View style={{ marginBottom: 16 }}>
+        <Eyebrow>
+          {CONFIG.event.shortDate} · {CONFIG.event.venue}
+        </Eyebrow>
+        <H1 accent={accent}>{lead}</H1>
+        <P muted>Crew check-in · signed in as {crewName}</P>
       </View>
 
       <View style={s.stats}>
@@ -46,14 +53,14 @@ export default function Dashboard() {
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="+ Register person" variant="primary" href="/register" style={{ flex: 1 }} />
+        <Button title="+ Register" variant="primary" href="/register" style={{ flex: 1 }} />
         <Button title="Find person" href="/people" style={{ flex: 1 }} />
       </View>
 
       <H2>By group</H2>
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <View style={[s.tr, s.th]}>
-          {['Group', 'Total', 'Waiver', 'In', 'Cleared'].map((h, i) => (
+          {['Group', 'All', 'Waiver', 'In', 'Cleared'].map((h, i) => (
             <Text key={h} style={[s.thText, i === 0 ? s.first : s.cell]}>
               {h.toUpperCase()}
             </Text>
@@ -70,7 +77,7 @@ export default function Dashboard() {
                 <Text style={s.cell}>{list.length}</Text>
                 <Text style={s.cell}>{count(list, (p) => p.waiver)}</Text>
                 <Text style={s.cell}>{count(list, (p) => p.checkedInAt)}</Text>
-                <Text style={[s.cell, { fontWeight: '800' }]}>{count(list, isCleared)}</Text>
+                <Text style={[s.cell, { color: colors.ink, fontFamily: font.bold }]}>{count(list, isCleared)}</Text>
               </Pressable>
             </Link>
           );
@@ -95,23 +102,21 @@ export default function Dashboard() {
 }
 
 const s = StyleSheet.create({
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
   stat: {
     flexGrow: 1,
     flexBasis: 150,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 2,
     padding: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
   },
-  statLabel: { fontSize: 13, color: colors.muted, fontWeight: '600' },
-  statValue: { fontSize: 30, fontWeight: '800', color: colors.ink, marginVertical: 4 },
-  statOf: { fontSize: 16, color: colors.muted, fontWeight: '600' },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.todoBg, overflow: 'hidden', marginTop: 4 },
+  hero: { borderColor: colors.brand, backgroundColor: 'rgba(225,6,0,0.1)' },
+  statLabel: { fontFamily: font.display, fontSize: 16, letterSpacing: 1.5, color: colors.muted },
+  statValue: { fontFamily: font.display, fontSize: 46, lineHeight: 50, color: colors.ink, marginTop: 2 },
+  statOf: { fontFamily: font.display, fontSize: 22, color: colors.muted },
+  bar: { height: 4, backgroundColor: colors.todoBg, overflow: 'hidden', marginTop: 4 },
   barFill: { height: '100%', backgroundColor: colors.ok },
   tr: {
     flexDirection: 'row',
@@ -121,18 +126,18 @@ const s = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  th: { backgroundColor: '#FAFAFA' },
-  thText: { fontSize: 11, color: colors.muted, fontWeight: '700' },
+  th: { backgroundColor: colors.section },
+  thText: { fontFamily: font.display, fontSize: 14, letterSpacing: 0.8, color: colors.muted },
   first: { flex: 1.6 },
-  cell: { flex: 1, textAlign: 'center', fontSize: 15, color: colors.ink },
+  cell: { flex: 1, textAlign: 'center', fontSize: 16, fontFamily: font.semibold, color: colors.text2 },
   count: {
-    backgroundColor: colors.bad,
+    backgroundColor: colors.brand,
     color: '#fff',
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 16,
+    fontFamily: font.display,
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
+    paddingTop: 2,
+    borderRadius: 2,
     overflow: 'hidden',
     marginTop: 12,
   },

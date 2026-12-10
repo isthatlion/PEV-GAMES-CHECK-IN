@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
-import { Button, Card, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
+import { B, Button, Card, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
 import { sampleData, toCSV } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 
@@ -54,7 +54,7 @@ export default function Settings() {
       <Card>
         <H3>Crew</H3>
         <P>
-          Signed in on this device as <P style={{ fontWeight: '700' }}>{store.crewName}</P>.
+          Signed in on this device as <B>{store.crewName}</B>.
         </P>
         <Row style={{ marginTop: 8 }}>
           <Button title="Lock / switch crew member" onPress={store.lock} />

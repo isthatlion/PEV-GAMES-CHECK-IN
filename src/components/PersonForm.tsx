@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { CONFIG } from '@/lib/config';
+import { colors, font } from '@/lib/theme';
 import { blankPerson } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import type { Person, PersonFields, Role } from '@/lib/types';
@@ -94,15 +95,20 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
         <>
           <H3>Race info</H3>
           <Field label="Bib / race number" value={f.bib} onChangeText={set('bib')} invalid={bad('bib')} keyboardType="number-pad" />
-          <P small muted>Device type</P>
-          <View style={bad('deviceType') ? { borderWidth: 1, borderColor: '#DC2626', borderRadius: 12, padding: 4, marginBottom: 8 } : undefined}>
+          <Text style={{ fontFamily: font.display, fontSize: 16, letterSpacing: 1.5, color: colors.muted, marginBottom: 6 }}>RACE CLASS</Text>
+          <View style={bad('deviceType') ? { borderWidth: 1, borderColor: colors.bad, borderRadius: 2, padding: 4, marginBottom: 8 } : undefined}>
             <Segmented
               options={CONFIG.deviceTypes.map((t) => ({ value: t, label: t }))}
               value={f.deviceType}
               onChange={set('deviceType')}
             />
           </View>
-          <Field label="Device make / model" value={f.deviceDesc} onChangeText={set('deviceDesc')} placeholder="e.g. Onewheel GT, Evolve Hadean" />
+          {CONFIG.classRules[f.deviceType] ? (
+            <P small muted style={{ marginTop: -8, marginBottom: 10 }}>
+              {CONFIG.classRules[f.deviceType]}
+            </P>
+          ) : null}
+          <Field label="Make / model / size" value={f.deviceDesc} onChangeText={set('deviceDesc')} placeholder="e.g. Onewheel GT · Begode Mten5 11″ · 33″ deck" />
         </>
       ) : null}
 

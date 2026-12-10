@@ -120,13 +120,13 @@ export function sampleData(): (PersonFields & Partial<Person>)[] {
   const ok = (at: number) => ({ checkedInAt: t(at), checkedInBy: 'Sample' });
   return [
     {
-      ...base('racer', 'Alex', 'Rivera'), bib: '7', deviceType: 'Electric skateboard', deviceDesc: 'Evolve Hadean',
+      ...base('racer', 'Alex', 'Rivera'), bib: '7', deviceType: 'E-Skate', deviceDesc: 'Exway Flex (33″ deck)',
       waiver: paper('Alex Rivera'), ...ok(60),
       deviceCheck: { result: 'pass', items: pass(CONFIG.deviceChecklist), by: 'Sample', at: t(50), notes: '' },
       gearCheck: { result: 'pass', items: pass(CONFIG.gearChecklist), by: 'Sample', at: t(48), notes: '' },
     },
     {
-      ...base('racer', 'Priya', 'Shah'), bib: '12', deviceType: 'Onewheel / one-wheeled board', deviceDesc: 'Onewheel GT',
+      ...base('racer', 'Priya', 'Shah'), bib: '12', deviceType: 'Onewheel', deviceDesc: 'Onewheel GT',
       waiver: paper('Priya Shah'), ...ok(40),
       deviceCheck: {
         result: 'fail', items: { ...pass(CONFIG.deviceChecklist), wheels: 'fail' }, by: 'Sample', at: t(30),
@@ -134,12 +134,12 @@ export function sampleData(): (PersonFields & Partial<Person>)[] {
       },
     },
     {
-      ...base('racer', 'Marcus', 'Chen'), bib: '21', deviceType: 'Electric unicycle (EUC)', deviceDesc: 'Begode Master',
+      ...base('racer', 'Marcus', 'Chen'), bib: '21', deviceType: 'EUC', deviceDesc: 'Begode Mten5 (11″)',
       waiver: paper('Marcus Chen'), ...ok(20),
     },
     {
       ...base('racer', 'Sofia', 'Novak'), bib: '33', isMinor: true, guardianName: 'Elena Novak',
-      guardianPhone: '416-555-0142', deviceType: 'Electric scooter', deviceDesc: 'Segway GT2',
+      guardianPhone: '416-555-0142', deviceType: 'E-Skate', deviceDesc: 'Backfire Mini (30″)',
     },
     { ...base('volunteer', 'Dana', 'Brooks'), waiver: paper('Dana Brooks'), ...ok(80) },
     { ...base('volunteer', 'Omar', 'Haddad') },

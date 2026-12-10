@@ -1,17 +1,33 @@
+import {
+  Barlow_400Regular,
+  Barlow_500Medium,
+  Barlow_600SemiBold,
+  Barlow_700Bold,
+} from '@expo-google-fonts/barlow';
+import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { LockScreen } from '@/components/LockScreen';
 import { Loading, ToastHost } from '@/components/ui';
 import { StoreProvider, useStore } from '@/lib/store';
-import { colors } from '@/lib/theme';
+import { colors, navHeader } from '@/lib/theme';
 
 export default function RootLayout() {
+  // If a font fails to load, carry on with the system font rather than hang.
+  const [loaded, error] = useFonts({
+    BebasNeue_400Regular,
+    Barlow_400Regular,
+    Barlow_500Medium,
+    Barlow_600SemiBold,
+    Barlow_700Bold,
+  });
   return (
-    <StoreProvider>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="light" />
-      <Gate />
-    </StoreProvider>
+      <StoreProvider>{loaded || error ? <Gate /> : <Loading />}</StoreProvider>
+    </View>
   );
 }
 
@@ -23,11 +39,8 @@ function Gate() {
     <View style={{ flex: 1 }}>
       <Stack
         screenOptions={{
+          ...navHeader,
           headerTransparent: false,
-          headerStyle: { backgroundColor: colors.ink },
-          headerTintColor: '#fff',
-          headerTitleStyle: { color: '#fff', fontWeight: '700' },
-          headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.bg },
         }}

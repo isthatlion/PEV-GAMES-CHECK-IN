@@ -3,11 +3,11 @@ import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NotFound } from '@/components/NotFound';
 import { SignaturePad, type SignaturePadHandle } from '@/components/SignaturePad';
-import { goBack, Button, Card, Checkbox, ErrorText, Field, P, Screen, toast } from '@/components/ui';
+import { goBack, B, Button, Card, Checkbox, ErrorText, Field, P, Screen, toast } from '@/components/ui';
 import { CONFIG } from '@/lib/config';
 import { fullName, roleLabel } from '@/lib/logic';
 import { useStore } from '@/lib/store';
-import { colors } from '@/lib/theme';
+import { colors, font } from '@/lib/theme';
 
 export default function WaiverScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,14 +55,14 @@ export default function WaiverScreen() {
       <P muted>Hand the device to {p.isMinor ? 'the parent or guardian' : 'the participant'} to read and sign.</P>
       <Card style={{ marginTop: 8 }}>
         <P>
-          <Text style={{ fontWeight: '700' }}>Event:</Text> {store.data.eventName}
+          <B>Event:</B> {store.data.eventName}
         </P>
         <P>
-          <Text style={{ fontWeight: '700' }}>Participant:</Text> {fullName(p)}
+          <B>Participant:</B> {fullName(p)}
           {p.isMinor ? ' (minor)' : ''}
         </P>
         <ScrollView style={s.text} nestedScrollEnabled>
-          <Text style={{ fontSize: 15, lineHeight: 22, color: colors.ink }}>{CONFIG.waivers[p.role]}</Text>
+          <Text style={{ fontSize: 15, lineHeight: 22, color: colors.text2, fontFamily: font.body }}>{CONFIG.waivers[p.role]}</Text>
         </ScrollView>
         <Field
           label={p.isMinor ? 'Parent / guardian full name' : 'Your full name'}
@@ -76,7 +76,7 @@ export default function WaiverScreen() {
           label={`I have read and agree to this waiver${p.isMinor ? ` on behalf of ${fullName(p)}` : ''}.`}
         />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontWeight: '600', fontSize: 14 }}>Signature</Text>
+          <Text style={{ fontFamily: font.display, fontSize: 16, letterSpacing: 1.5, color: colors.muted }}>SIGNATURE</Text>
           <Button title="Clear" variant="ghost" small onPress={() => pad.current?.clear()} />
         </View>
         <SignaturePad ref={pad} onDrawStart={() => setSigning(true)} onDrawEnd={() => setSigning(false)} />
@@ -93,10 +93,10 @@ export default function WaiverScreen() {
 const s = StyleSheet.create({
   text: {
     maxHeight: 320,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.field,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 10,
+    borderRadius: 2,
     padding: 14,
     marginVertical: 12,
   },

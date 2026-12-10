@@ -3,11 +3,11 @@ import type { ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { NotFound } from '@/components/NotFound';
 import { SignatureView } from '@/components/SignaturePad';
-import { Badge, Bib, Button, Card, H3, P, RoleBadge, Row, Screen, StepPills, confirmAsync, goBack, stateColors, toast } from '@/components/ui';
+import { B, Badge, Bib, Button, Card, H3, P, RoleBadge, Row, Screen, StepPills, confirmAsync, goBack, stateColors, toast } from '@/components/ui';
 import { CONFIG } from '@/lib/config';
 import { checklistFor, fmtTime, fullName, inspTitle, isCleared, stepState, steps, type StepState } from '@/lib/logic';
 import { useStore } from '@/lib/store';
-import { colors } from '@/lib/theme';
+import { colors, font } from '@/lib/theme';
 import type { InspectionKind, Person } from '@/lib/types';
 
 const STATE_LABEL: Record<StepState, string> = { done: 'Done', todo: 'To do', fail: 'Failed' };
@@ -87,7 +87,7 @@ export default function PersonScreen() {
             {p.isMinor ? <Badge label="MINOR" bg="#FEF3C7" fg="#92400E" /> : null}
           </Row>
         </View>
-        <View style={[s.banner, { backgroundColor: cleared ? colors.ok : colors.badBg }]}>
+        <View style={[s.banner, cleared ? { backgroundColor: colors.okSolid, borderColor: colors.ok } : { backgroundColor: colors.badBg, borderColor: colors.brand }]}>
           <Text style={[s.bannerText, { color: cleared ? '#fff' : colors.bad }]}>
             {cleared ? (p.role === 'racer' ? '✓ CLEARED TO RACE' : '✓ CLEARED') : 'NOT CLEARED'}
           </Text>
@@ -155,7 +155,7 @@ export default function PersonScreen() {
         <H3>Activity</H3>
         {[...(p.log || [])].reverse().map((l, i) => (
           <View key={i} style={s.log}>
-            <Text style={{ fontSize: 15, color: colors.ink }}>{l.action}</Text>
+            <Text style={{ fontSize: 15, color: colors.ink, fontFamily: font.medium }}>{l.action}</Text>
             <Text style={{ fontSize: 13, color: colors.muted }}>{l.by} · {fmtTime(l.at)}</Text>
           </View>
         ))}
@@ -198,7 +198,7 @@ function WaiverCard({ p, onPaper, onVoid }: { p: Person; onPaper: () => void; on
       ) : (
         <>
           <P>
-            Signed by <Text style={{ fontWeight: '700' }}>{w.signerName}</Text>
+            Signed by <B>{w.signerName}</B>
             {w.signerIsGuardian ? ' (parent/guardian)' : ''} · {fmtTime(w.signedAt)}
           </P>
           <P muted small>Witnessed by {w.witnessedBy} · version {w.version}</P>
@@ -231,13 +231,13 @@ function InspectionCard({ p, kind }: { p: Person; kind: InspectionKind }) {
       ) : (
         <>
           <P>
-            <Text style={{ fontWeight: '800', color: c.result === 'pass' ? colors.ok : colors.bad }}>
+            <Text style={{ fontFamily: font.bold, color: c.result === 'pass' ? colors.ok : colors.bad }}>
               {c.result === 'pass' ? 'PASSED' : 'FAILED'}
             </Text>{' '}
             · {c.by} · {fmtTime(c.at)}
           </P>
           {failed.map((i) => (
-            <Text key={i.id} style={{ color: colors.bad, fontWeight: '600', marginLeft: 6 }}>• {i.label}</Text>
+            <Text key={i.id} style={{ color: colors.bad, fontFamily: font.semibold, marginLeft: 6 }}>• {i.label}</Text>
           ))}
           {c.notes ? <Text style={s.note}>{c.notes}</Text> : null}
           <Row style={{ marginTop: 8 }}>
@@ -255,18 +255,18 @@ function InspectionCard({ p, kind }: { p: Person; kind: InspectionKind }) {
 }
 
 const s = StyleSheet.create({
-  name: { fontSize: 26, fontWeight: '800', color: colors.ink },
-  banner: { borderRadius: 12, padding: 14, alignItems: 'center' },
-  bannerText: { fontWeight: '800', fontSize: 17, letterSpacing: 1 },
+  name: { fontFamily: font.display, fontSize: 38, lineHeight: 40, letterSpacing: 1, color: colors.ink },
+  banner: { borderRadius: 2, padding: 12, alignItems: 'center', borderWidth: 1 },
+  bannerText: { fontFamily: font.display, fontSize: 26, letterSpacing: 3, paddingTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   col: { flexGrow: 1, flexBasis: 340 },
   step: { borderLeftWidth: 5 },
   stepHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 },
-  status: { fontSize: 12, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
-  note: { backgroundColor: colors.noteBg, borderRadius: 8, padding: 8, marginTop: 6, fontSize: 14, color: colors.ink },
+  status: { fontFamily: font.display, fontSize: 15, letterSpacing: 1.2, paddingHorizontal: 10, paddingTop: 4, paddingBottom: 2, borderRadius: 2, overflow: 'hidden' },
+  note: { backgroundColor: colors.noteBg, borderLeftWidth: 3, borderLeftColor: colors.warn, padding: 8, marginTop: 6, fontSize: 14, color: colors.ink, fontFamily: font.body },
   info: { flexDirection: 'row', gap: 12, paddingVertical: 6 },
-  dt: { width: 92, color: colors.muted, fontWeight: '600', fontSize: 14 },
-  dd: { fontSize: 15, color: colors.ink },
+  dt: { width: 92, color: colors.muted, fontFamily: font.display, letterSpacing: 1.2, fontSize: 16 },
+  dd: { fontSize: 15, color: colors.ink, fontFamily: font.body },
   link: { color: colors.brandInk, textDecorationLine: 'underline' },
   log: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
 });

@@ -5,13 +5,13 @@ import { NotFound } from '@/components/NotFound';
 import { goBack, Button, Card, ErrorText, Field, P, Screen, toast } from '@/components/ui';
 import { checklistFor, fullName, inspTitle } from '@/lib/logic';
 import { useStore } from '@/lib/store';
-import { colors } from '@/lib/theme';
+import { colors, font } from '@/lib/theme';
 import type { Answer, InspectionKind } from '@/lib/types';
 
 const ANSWER_STYLE: Record<Answer, { label: string; color: string }> = {
-  pass: { label: 'Pass', color: colors.ok },
-  fail: { label: 'Fail', color: colors.bad },
-  na: { label: 'N/A', color: '#6B7280' },
+  pass: { label: 'Pass', color: colors.okSolid },
+  fail: { label: 'Fail', color: colors.brand },
+  na: { label: 'N/A', color: '#5B5751' },
 };
 
 export default function InspectScreen() {
@@ -59,7 +59,7 @@ export default function InspectScreen() {
           return (
             <View
               key={item.id}
-              style={[s.item, idx > 0 && s.divider, a === 'fail' && { backgroundColor: '#FFF5F5' }]}
+              style={[s.item, idx > 0 && s.divider, a === 'fail' && { backgroundColor: colors.badBg }]}
             >
               <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>
                 <Text style={s.label}>{item.label}</Text>
@@ -89,7 +89,7 @@ export default function InspectScreen() {
       </Card>
       <Card>
         <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="What failed and what needs fixing…" />
-        <Text style={{ fontSize: 15, marginVertical: 6, color: !complete ? colors.muted : fails ? colors.bad : colors.ok, fontWeight: complete ? '800' : '400' }}>
+        <Text style={{ marginVertical: 6, color: !complete ? colors.muted : fails ? colors.bad : colors.ok, fontFamily: complete ? font.display : font.body, fontSize: complete ? 24 : 15, letterSpacing: complete ? 1.5 : 0 }}>
           {!complete
             ? `${done} of ${list.length} items checked`
             : fails
@@ -109,18 +109,18 @@ export default function InspectScreen() {
 const s = StyleSheet.create({
   item: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 14 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
-  label: { fontWeight: '700', fontSize: 16, color: colors.ink },
-  hint: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  label: { fontFamily: font.display, fontSize: 21, letterSpacing: 1, color: colors.ink },
+  hint: { color: colors.muted, fontSize: 13, marginTop: 1, fontFamily: font.body },
   btns: { flexDirection: 'row', gap: 6, flexGrow: 1, flexBasis: 200 },
   ck: {
     flex: 1,
     minHeight: 46,
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: '#fff',
+    borderColor: colors.lineStrong,
+    backgroundColor: colors.field,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ckText: { fontWeight: '700', fontSize: 15, color: colors.muted },
+  ckText: { fontFamily: font.display, fontSize: 19, letterSpacing: 1.5, color: colors.muted, paddingTop: 2 },
 });
