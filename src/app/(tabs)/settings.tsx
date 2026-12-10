@@ -3,7 +3,10 @@ import { useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
 import { B, Button, Card, ErrorText, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
 import { colors } from '@/lib/theme';
-import { sampleData, toCSV } from '@/lib/logic';
+import { exportTable, sampleData } from '@/lib/logic';
+import { buildXlsx } from '@/lib/xlsx';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { useStore } from '@/lib/store';
 
 const stamp = () => new Date().toISOString().slice(0, 10);
@@ -20,6 +23,28 @@ async function exportText(filename: string, text: string, type: string) {
   } else {
     await Share.share({ title: filename, message: text });
   }
+}
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** Excel file of everyone. Web: downloads it. Phone: opens the share sheet (Files, email, AirDrop…). */
+async function exportExcel(people: Parameters<typeof exportTable>[0]) {
+  const { header, rows } = exportTable(people);
+  const bytes = buildXlsx('People', header, rows);
+  const filename = `pev-check-${stamp()}.xlsx`;
+  if (Platform.OS === 'web') {
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: XLSX_TYPE }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+  const file = new File(Paths.cache, filename);
+  file.create({ overwrite: true });
+  file.write(bytes);
+  await Sharing.shareAsync(file.uri, { mimeType: XLSX_TYPE, UTI: 'org.openxmlformats.spreadsheetml.sheet', dialogTitle: filename });
 }
 
 function pickFileOnWeb(): Promise<string | null> {
@@ -83,7 +108,10 @@ export default function Settings() {
         )}
         {sync.error ? <ErrorText>{sync.error}</ErrorText> : null}
         <Row style={{ marginTop: 10 }}>
-          <Button title="Export spreadsheet (CSV)" onPress={() => exportText(`pev-check-${stamp()}.csv`, toCSV(store.data.people), 'text/csv')} />
+          <Button
+            title="Export spreadsheet (Excel)"
+            onPress={() => exportExcel(store.data.people).catch((e) => notify('Could not export', (e as Error).message))}
+          />
           <Button
             title="Download backup"
             onPress={() => exportText(`pev-check-backup-${stamp()}.json`, JSON.stringify(store.data, null, 2), 'application/json')}

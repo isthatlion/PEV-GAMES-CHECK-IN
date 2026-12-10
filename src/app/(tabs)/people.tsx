@@ -1,5 +1,5 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { PersonRow } from '@/components/PersonRow';
 import { Button, Card, Chip, P } from '@/components/ui';
@@ -23,6 +23,23 @@ export default function People() {
     setSeenRole(params.role);
     if (params.role) setRole(params.role);
   }
+
+  const clearFilters = useCallback(() => {
+    setQ('');
+    setRole('all');
+    setStatus('all');
+  }, []);
+  // Leaving this page puts every filter back to its default (and drops the dashboard's ?role=).
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        clearFilters();
+        router.setParams({ role: undefined });
+      },
+      [clearFilters]
+    )
+  );
+  const filtered = q.trim() !== '' || role !== 'all' || status !== 'all';
 
   const all = data.people;
   const list = useMemo(() => {
@@ -70,6 +87,14 @@ export default function People() {
         <Chip label="Not cleared" on={status === 'pending'} onPress={() => setStatus('pending')} />
         <Chip label="Cleared" on={status === 'cleared'} onPress={() => setStatus('cleared')} />
       </ScrollView>
+      {filtered ? (
+        <View style={s.clearRow}>
+          <P small muted>
+            Showing {list.length} of {all.length}
+          </P>
+          <Button small title="✕ Clear filters" onPress={clearFilters} />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -107,4 +132,5 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   chips: { gap: 6, paddingBottom: 8 },
+  clearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 },
 });

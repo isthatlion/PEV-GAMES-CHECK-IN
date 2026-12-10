@@ -48,6 +48,12 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
     if (!clean.isMinor) clean.guardianName = clean.guardianPhone = '';
     if (!CONFIG.collectContactInfo) clean.phone = clean.email = clean.guardianPhone = clean.emergencyPhone = '';
     if (clean.role !== 'racer') clean.bib = clean.deviceType = clean.deviceDesc = '';
+    // Bibs are numbers only; "007" and "7" are the same bib.
+    if (clean.bib && !/^[0-9]+$/.test(clean.bib)) {
+      setInvalid(new Set(['bib']));
+      return setErr('Bib number can only contain digits.');
+    }
+    if (clean.bib) clean.bib = String(Number(clean.bib));
     if (clean.bib && store.data.people.some((o) => o.id !== existing?.id && o.role === 'racer' && o.bib === clean.bib)) {
       setInvalid(new Set(['bib']));
       return setErr(`Bib #${clean.bib} is already taken.`);
@@ -112,7 +118,15 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
       {racer ? (
         <>
           <H3>Race info</H3>
-          <Field label="Bib / race number" value={f.bib} onChangeText={set('bib')} invalid={bad('bib')} keyboardType="number-pad" />
+          <Field
+            label="Bib / race number"
+            value={f.bib}
+            onChangeText={(t) => set('bib')(t.replace(/[^0-9]/g, '').slice(0, 5))}
+            invalid={bad('bib')}
+            keyboardType="number-pad"
+            inputMode="numeric"
+            maxLength={5}
+          />
           <Text style={{ fontFamily: font.display, fontSize: 16, letterSpacing: 1.5, color: colors.muted, marginBottom: 6 }}>RACE CLASS</Text>
           <View style={bad('deviceType') ? { borderWidth: 1, borderColor: colors.bad, borderRadius: 2, padding: 4, marginBottom: 8 } : undefined}>
             <Segmented

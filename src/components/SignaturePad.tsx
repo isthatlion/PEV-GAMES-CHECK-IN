@@ -23,9 +23,29 @@ export const SignaturePad = forwardRef<SignaturePadHandle, Props>(function Signa
   const [current, setCurrent] = useState('');
   const currentRef = useRef('');
   const size = useRef({ width: 0, height });
+  const padRef = useRef<unknown>(null);
 
-  const pt = (e: GestureResponderEvent) =>
-    `${e.nativeEvent.locationX.toFixed(1)} ${e.nativeEvent.locationY.toFixed(1)}`;
+  /**
+   * Where the finger is, measured from the pad's own top-left corner.
+   * On the web, locationX/Y are measured from whatever element is under the finger (a line already
+   * drawn, the hint text…), which put strokes in the wrong place or dropped them. So on the web we
+   * measure against the pad's box on screen instead.
+   */
+  const pt = (e: GestureResponderEvent) => {
+    let x = e.nativeEvent.locationX;
+    let y = e.nativeEvent.locationY;
+    const node = padRef.current as unknown as HTMLElement | null;
+    if (Platform.OS === 'web' && node?.getBoundingClientRect) {
+      const r = node.getBoundingClientRect();
+      x = e.nativeEvent.pageX - (r.left + window.scrollX);
+      y = e.nativeEvent.pageY - (r.top + window.scrollY);
+    }
+    const w = size.current.width || 9999;
+    const h = size.current.height || height;
+    x = Math.min(Math.max(x, 0), w);
+    y = Math.min(Math.max(y, 0), h);
+    return `${x.toFixed(1)} ${y.toFixed(1)}`;
+  };
 
   useImperativeHandle(ref, () => ({
     clear: () => {
@@ -49,6 +69,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, Props>(function Signa
 
   return (
     <View
+      ref={padRef as never}
       style={[s.pad, { height }, webNoScroll]}
       onLayout={(e) => (size.current = e.nativeEvent.layout)}
       onStartShouldSetResponder={() => true}
@@ -68,13 +89,13 @@ export const SignaturePad = forwardRef<SignaturePadHandle, Props>(function Signa
       onResponderRelease={end}
       onResponderTerminate={end}
     >
-      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg style={[StyleSheet.absoluteFill, s.noTouch]} pointerEvents="none">
         {[...paths, current].filter(Boolean).map((d, i) => (
           <Path key={i} d={d} stroke="#111" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         ))}
       </Svg>
       {paths.length === 0 && !current ? (
-        <Text style={s.hint} pointerEvents="none">
+        <Text style={[s.hint, s.noTouch]}>
           Sign here with your finger
         </Text>
       ) : null}
@@ -108,6 +129,7 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     marginVertical: 8,
   },
+  noTouch: { pointerEvents: 'none' },
   hint: { position: 'absolute', bottom: 14, left: 0, right: 0, textAlign: 'center', color: '#9CA3AF' },
   view: {
     width: '100%',

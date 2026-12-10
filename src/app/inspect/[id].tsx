@@ -23,7 +23,16 @@ export default function InspectScreen() {
     if (id) refreshPerson(String(id));
   }, [id, refreshPerson]);
   const p = store.get(id);
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const kindOk = rawKind === 'device' || rawKind === 'gear';
+  // Re-inspection after a FAIL: keep what passed last time; only the failed items need checking again.
+  const [prev] = useState(() => {
+    const last = kindOk ? p?.[`${rawKind as InspectionKind}Check`] : null;
+    return last && last.result === 'fail' ? last : null;
+  });
+  const [answers, setAnswers] = useState<Record<string, Answer>>(() => {
+    if (!prev) return {};
+    return Object.fromEntries(Object.entries(prev.items ?? {}).filter(([, v]) => v !== 'fail')) as Record<string, Answer>;
+  });
   const [notes, setNotes] = useState('');
   const [err, setErr] = useState('');
   const kind: InspectionKind | null = rawKind === 'device' || rawKind === 'gear' ? rawKind : null;
@@ -34,6 +43,8 @@ export default function InspectScreen() {
   const fails = Object.values(answers).filter((v) => v === 'fail').length;
   const complete = done === list.length;
   const device = kind === 'device' ? [p.deviceType, p.deviceDesc].filter(Boolean).join(' — ') : '';
+  const failedBefore = new Set(prev ? Object.entries(prev.items ?? {}).filter(([, v]) => v === 'fail').map(([k]) => k) : []);
+  const recheck = list.filter((i) => failedBefore.has(i.id) || !(prev?.items ?? {})[i.id]).length;
 
   const submit = () => {
     const result = fails ? 'fail' : 'pass';
@@ -57,6 +68,16 @@ export default function InspectScreen() {
         {p.bib ? ` · #${p.bib}` : ''}
         {device ? ` · ${device}` : ''}
       </P>
+      {prev ? (
+        <Card style={{ borderColor: colors.warn, marginTop: 8 }}>
+          <Text style={s.reLabel}>RE-INSPECTION</Text>
+          <P small>
+            Failed {prev.by ? `by ${prev.by}` : ''} last time. The items that passed are kept — re-check the {recheck} marked
+            “RE-CHECK”. You can still change any answer.
+          </P>
+          {prev.notes ? <P small muted>Last note: “{prev.notes}”</P> : null}
+        </Card>
+      ) : null}
       <Card style={{ padding: 0, overflow: 'hidden', marginTop: 8 }}>
         {list.map((item, idx) => {
           const a = answers[item.id];
@@ -64,9 +85,15 @@ export default function InspectScreen() {
           return (
             <View
               key={item.id}
-              style={[s.item, idx > 0 && s.divider, a === 'fail' && { backgroundColor: colors.badBg }]}
+              style={[
+                s.item,
+                idx > 0 && s.divider,
+                failedBefore.has(item.id) && !a && { backgroundColor: 'rgba(251,191,36,0.10)' },
+                a === 'fail' && { backgroundColor: colors.badBg },
+              ]}
             >
               <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>
+                {failedBefore.has(item.id) && a !== 'pass' ? <Text style={s.reTag}>RE-CHECK · FAILED LAST TIME</Text> : null}
                 <Text style={s.label}>{item.label}</Text>
                 {item.hint ? <Text style={s.hint}>{item.hint}</Text> : null}
               </View>
@@ -115,6 +142,8 @@ const s = StyleSheet.create({
   item: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 14 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
   label: { fontFamily: font.display, fontSize: 21, letterSpacing: 1, color: colors.ink },
+  reLabel: { fontFamily: font.display, fontSize: 18, letterSpacing: 1.5, color: colors.warn },
+  reTag: { fontFamily: font.display, fontSize: 14, letterSpacing: 1.2, color: colors.warn, marginBottom: 2 },
   hint: { color: colors.muted, fontSize: 13, marginTop: 1, fontFamily: font.body },
   btns: { flexDirection: 'row', gap: 6, flexGrow: 1, flexBasis: 200 },
   ck: {

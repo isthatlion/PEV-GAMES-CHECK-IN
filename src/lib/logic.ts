@@ -1,5 +1,6 @@
 /* Rules for who is cleared, plus small formatting helpers. No UI in here. */
 import { CONFIG } from './config';
+import type { XCell } from './xlsx';
 import type { Inspection, InspectionKind, Person, PersonFields, Role } from './types';
 
 export type StepState = 'done' | 'todo' | 'fail';
@@ -40,13 +41,17 @@ export function attentionReason(p: Person): string | null {
   return null;
 }
 
-export function toCSV(people: Person[]): string {
+const result = (r?: string) => (r === 'pass' ? 'Passed' : r === 'fail' ? 'Failed' : '');
+const when = (iso?: string | null) => (iso ? new Date(iso) : null);
+
+/** The spreadsheet export: one row per person. Dates are real date cells (local time). */
+export function exportTable(people: Person[]): { header: string[]; rows: XCell[][] } {
   const contactCols = new Set(['Phone', 'Email', 'Guardian phone', 'Emergency phone']);
-  const allCols: [string, (p: Person) => unknown][] = [
+  const allCols: [string, (p: Person) => XCell][] = [
     ['Role', (p) => roleLabel(p.role)],
     ['First name', (p) => p.firstName],
     ['Last name', (p) => p.lastName],
-    ['Bib', (p) => p.bib],
+    ['Bib', (p) => (/^[0-9]+$/.test(p.bib || '') ? Number(p.bib) : p.bib)],
     ['Phone', (p) => p.phone],
     ['Email', (p) => p.email],
     ['Minor', (p) => (p.isMinor ? 'Yes' : 'No')],
@@ -54,32 +59,31 @@ export function toCSV(people: Person[]): string {
     ['Guardian phone', (p) => p.guardianPhone],
     ['Emergency contact', (p) => p.emergencyName],
     ['Emergency phone', (p) => p.emergencyPhone],
-    ['Device type', (p) => p.deviceType],
+    ['Race class', (p) => p.deviceType],
     ['Device', (p) => p.deviceDesc],
-    ['Waiver', (p) => p.waiver?.type ?? ''],
+    ['Waiver', (p) => (p.waiver ? (p.waiver.type === 'paper' ? 'Paper' : 'Digital') : '')],
     ['Waiver signer', (p) => p.waiver?.signerName],
-    ['Waiver signed at', (p) => p.waiver?.signedAt],
+    ['Waiver signed at', (p) => when(p.waiver?.signedAt)],
     ['Waiver version', (p) => p.waiver?.version],
-    ['Checked in at', (p) => p.checkedInAt],
+    ['Checked in at', (p) => when(p.checkedInAt)],
     ['Checked in by', (p) => p.checkedInBy],
-    ['Device check', (p) => p.deviceCheck?.result],
+    ['Device check', (p) => result(p.deviceCheck?.result)],
+    ['Device checked at', (p) => when(p.deviceCheck?.at)],
     ['Device checked by', (p) => p.deviceCheck?.by],
     ['Device check notes', (p) => p.deviceCheck?.notes],
-    ['Gear check', (p) => p.gearCheck?.result],
+    ['Gear check', (p) => result(p.gearCheck?.result)],
+    ['Gear checked at', (p) => when(p.gearCheck?.at)],
     ['Gear checked by', (p) => p.gearCheck?.by],
     ['Gear check notes', (p) => p.gearCheck?.notes],
     ['Cleared', (p) => (isCleared(p) ? 'Yes' : 'No')],
+    ['Registered at', (p) => when(p.createdAt)],
     ['Notes', (p) => p.notes],
   ];
   const cols = CONFIG.collectContactInfo ? allCols : allCols.filter(([h]) => !contactCols.has(h));
-  const cell = (v: unknown) => {
-    let s = String(v ?? '');
-    if (/^[=+\-@]/.test(s)) s = `'${s}`; // stop spreadsheet formula injection
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-  return [cols.map((c) => cell(c[0])).join(','), ...people.map((p) => cols.map((c) => cell(c[1](p))).join(','))].join(
-    '\r\n'
+  const sorted = [...people].sort(
+    (a, b) => a.role.localeCompare(b.role) || a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName)
   );
+  return { header: cols.map((c) => c[0]), rows: sorted.map((p) => cols.map((c) => c[1](p))) };
 }
 
 export const blankPerson = (role: Role = 'racer'): PersonFields => ({

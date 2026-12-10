@@ -25,12 +25,12 @@ _Last updated: December 10, 2026. Event: The Mini PEV Games 2027 — Saturday, F
 ### Friend's review (Dec 10): phases 2–5
 Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only tools with typed word (#16, #17), live/offline light (#21).
 
-**Phase 2: bugs**
-- [ ] #2 Signature box: parts of the white box don't take a signature (likely touches landing on the hint text or on drawn lines).
-- [ ] #14 Bib number: digits only.
-- [ ] #3 CSV export: readable local dates (`2026-12-10 11:54`); consider a real Excel `.xlsx` file for column widths and wrapping.
-- [ ] #1 Re-inspection: only the items that failed need to be passed again.
-- [ ] #7 / #8 Filters reset to default when leaving a page; add a "Clear filters" button.
+**Phase 2: bugs** ✅ done (Dec 10)
+- [x] #2 Signature box: strokes now work anywhere in the box (including on the hint text and over earlier lines); swipe-back disabled on the waiver screen.
+- [x] #14 Bib number: digits only.
+- [x] #3 Export is now a real Excel file (`.xlsx`): real date cells shown as `2026-12-10 11:54` local time, column widths, frozen red header, filter arrows. Phones open the share sheet.
+- [x] #1 Re-inspection keeps the items that passed; failed items are marked RE-CHECK.
+- [x] #7 / #8 People filters reset when you leave the page; "Clear filters" button + "Showing X of Y".
 
 **Phase 3: dashboard**
 - [ ] #10 / #6 Collapsible section per type of person (racer, volunteer, staff, spectator) with the numbers relevant to each.
