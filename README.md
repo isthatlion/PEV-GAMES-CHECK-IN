@@ -24,15 +24,14 @@ Minors need a parent/guardian signature. Every action records which crew member 
 
 1. Install **Expo Go** from the App Store / Play Store.
 2. On the Mac, in this folder: `npx expo start --port 8082`
-   (8081 is used by Parish Finder when it's running.)
 3. Phone on the **same Wi-Fi** as the Mac → scan the QR code (iPhone: Camera app; Android: Expo Go).
-4. Crew passcode: see `src/lib/config.ts`.
+4. Sign in: pick your name from the list and type your name as the password.
 
 Web version while developing: open http://localhost:8082
 
 ## Changing things
 
-`src/lib/config.ts` — passcode, roles, device types, inspection checklists and the **waiver text**
+`src/lib/config.ts` — roles, device types, inspection checklists and the **waiver text**
 (currently placeholder — replace with your lawyer-approved waivers).
 
 ## Code map
@@ -45,6 +44,11 @@ Web version while developing: open http://localhost:8082
 
 ## ⚠️ Prototype limits
 
-1. **Data is saved on each device only.** Crew phones don't see each other's records yet — next step is a shared online database with live sync.
-2. **The passcode is not real security** — it ships inside the app. Real crew logins come with the database.
+1. **Live database (Supabase).** All crew devices share one database and update live. Changes made with no
+   connection are saved on the device and sent when it reconnects. Setup: copy `.env.example` to `.env.local`
+   with your project's URL and publishable key, then run `supabase/setup.sql` and `supabase/02-name-sign-in.sql`
+   in the Supabase SQL Editor, and turn off "Confirm email" (Authentication → Sign In / Providers → Email).
+   Without `.env.local` the app saves on the device only and uses the passcode in `src/lib/config.ts`.
+2. **Sign-in is for tracking who did what, not for security.** Crew pick their name and type it as the password;
+   anyone with the crew link could do the same. Admins manage the crew list in Settings → Manage crew.
 3. Use **Settings → Download backup** while testing.
