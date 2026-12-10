@@ -47,7 +47,7 @@ export default function People() {
         style={s.search}
         value={q}
         onChangeText={setQ}
-        placeholder="Search name, bib #, phone, device…"
+        placeholder={CONFIG.collectContactInfo ? 'Search name, bib #, phone, device…' : 'Search name, bib #, device…'}
         placeholderTextColor={colors.placeholder}
         keyboardAppearance="dark"
         selectionColor={colors.brandBright}

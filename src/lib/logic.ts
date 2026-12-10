@@ -41,7 +41,8 @@ export function attentionReason(p: Person): string | null {
 }
 
 export function toCSV(people: Person[]): string {
-  const cols: [string, (p: Person) => unknown][] = [
+  const contactCols = new Set(['Phone', 'Email', 'Guardian phone', 'Emergency phone']);
+  const allCols: [string, (p: Person) => unknown][] = [
     ['Role', (p) => roleLabel(p.role)],
     ['First name', (p) => p.firstName],
     ['Last name', (p) => p.lastName],
@@ -70,6 +71,7 @@ export function toCSV(people: Person[]): string {
     ['Cleared', (p) => (isCleared(p) ? 'Yes' : 'No')],
     ['Notes', (p) => p.notes],
   ];
+  const cols = CONFIG.collectContactInfo ? allCols : allCols.filter(([h]) => !contactCols.has(h));
   const cell = (v: unknown) => {
     let s = String(v ?? '');
     if (/^[=+\-@]/.test(s)) s = `'${s}`; // stop spreadsheet formula injection
@@ -112,9 +114,8 @@ export function sampleData(): (PersonFields & Partial<Person>)[] {
     ...blankPerson(role),
     firstName,
     lastName,
-    phone: '416-555-0100',
     emergencyName: 'Jordan Lee',
-    emergencyPhone: '416-555-0199',
+    ...(CONFIG.collectContactInfo ? { phone: '416-555-0100', emergencyPhone: '416-555-0199' } : {}),
     log: [{ at: t(120), by: 'Sample', action: 'Registered (sample data)' }],
   });
   const ok = (at: number) => ({ checkedInAt: t(at), checkedInBy: 'Sample' });
@@ -139,7 +140,7 @@ export function sampleData(): (PersonFields & Partial<Person>)[] {
     },
     {
       ...base('racer', 'Sofia', 'Novak'), bib: '33', isMinor: true, guardianName: 'Elena Novak',
-      guardianPhone: '416-555-0142', deviceType: 'E-Skate', deviceDesc: 'Backfire Mini (30″)',
+      ...(CONFIG.collectContactInfo ? { guardianPhone: '416-555-0142' } : {}), deviceType: 'E-Skate', deviceDesc: 'Backfire Mini (30″)',
     },
     { ...base('volunteer', 'Dana', 'Brooks'), waiver: paper('Dana Brooks'), ...ok(80) },
     { ...base('volunteer', 'Omar', 'Haddad') },

@@ -27,6 +27,12 @@ export const CONFIG = {
 
   // A person can't be checked in until their waiver is signed (or a paper one is on file).
   requireWaiverBeforeCheckin: true,
+  /**
+   * Phone numbers and emails (participant, guardian, emergency contact).
+   * Off for this build: the fields are hidden, not saved and left out of exports.
+   * The code is kept — set to true to bring them back.
+   */
+  collectContactInfo: false,
 
   // Bump this whenever the waiver wording changes, so you know who signed which version.
   waiverVersion: '2026-draft-1',

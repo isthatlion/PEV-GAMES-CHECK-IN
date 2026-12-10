@@ -29,7 +29,8 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
 
   const submit = () => {
     const required: (keyof PersonFields)[] = ['firstName', 'lastName'];
-    if (racer) required.push('emergencyName', 'emergencyPhone', 'bib', 'deviceType');
+    if (racer) required.push('emergencyName', 'bib', 'deviceType');
+    if (racer && CONFIG.collectContactInfo) required.push('emergencyPhone');
     if (f.isMinor) required.push('guardianName');
     const missing = required.filter((k) => !String(f[k] ?? '').trim());
     setInvalid(new Set(missing));
@@ -39,6 +40,7 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
       Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
     ) as PersonFields;
     if (!clean.isMinor) clean.guardianName = clean.guardianPhone = '';
+    if (!CONFIG.collectContactInfo) clean.phone = clean.email = clean.guardianPhone = clean.emergencyPhone = '';
     if (clean.role !== 'racer') clean.bib = clean.deviceType = clean.deviceDesc = '';
     if (clean.bib && store.data.people.some((o) => o.id !== existing?.id && o.role === 'racer' && o.bib === clean.bib)) {
       setInvalid(new Set(['bib']));
@@ -68,10 +70,12 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
         <Field half label="First name" value={f.firstName} onChangeText={set('firstName')} invalid={bad('firstName')} autoCapitalize="words" />
         <Field half label="Last name" value={f.lastName} onChangeText={set('lastName')} invalid={bad('lastName')} autoCapitalize="words" />
       </View>
-      <View style={row}>
-        <Field half label="Phone" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
-        <Field half label="Email" value={f.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" />
-      </View>
+      {CONFIG.collectContactInfo ? (
+        <View style={row}>
+          <Field half label="Phone" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
+          <Field half label="Email" value={f.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" />
+        </View>
+      ) : null}
 
       <Checkbox
         checked={f.isMinor}
@@ -81,14 +85,18 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
       {f.isMinor ? (
         <View style={row}>
           <Field half label="Parent / guardian name" value={f.guardianName} onChangeText={set('guardianName')} invalid={bad('guardianName')} autoCapitalize="words" />
-          <Field half label="Parent / guardian phone" value={f.guardianPhone} onChangeText={set('guardianPhone')} keyboardType="phone-pad" />
+          {CONFIG.collectContactInfo ? (
+            <Field half label="Parent / guardian phone" value={f.guardianPhone} onChangeText={set('guardianPhone')} keyboardType="phone-pad" />
+          ) : null}
         </View>
       ) : null}
 
       <H3>Emergency contact{racer ? '' : ' (optional)'}</H3>
       <View style={row}>
         <Field half label="Name" value={f.emergencyName} onChangeText={set('emergencyName')} invalid={bad('emergencyName')} autoCapitalize="words" />
-        <Field half label="Phone" value={f.emergencyPhone} onChangeText={set('emergencyPhone')} invalid={bad('emergencyPhone')} keyboardType="phone-pad" />
+        {CONFIG.collectContactInfo ? (
+          <Field half label="Phone" value={f.emergencyPhone} onChangeText={set('emergencyPhone')} invalid={bad('emergencyPhone')} keyboardType="phone-pad" />
+        ) : null}
       </View>
 
       {racer ? (

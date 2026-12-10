@@ -135,16 +135,20 @@ export default function PersonScreen() {
           <H3>Details</H3>
           <Button title="Edit" small href={{ pathname: '/edit/[id]', params: { id } }} />
         </View>
-        <Info label="Phone"><Tel n={p.phone} /></Info>
-        <Info label="Email"><Text style={s.dd}>{p.email || '—'}</Text></Info>
+        {CONFIG.collectContactInfo ? (
+          <>
+            <Info label="Phone"><Tel n={p.phone} /></Info>
+            <Info label="Email"><Text style={s.dd}>{p.email || '—'}</Text></Info>
+          </>
+        ) : null}
         <Info label="Emergency">
           <Text style={s.dd}>{p.emergencyName || '—'} </Text>
-          <Tel n={p.emergencyPhone} />
+          {CONFIG.collectContactInfo ? <Tel n={p.emergencyPhone} /> : null}
         </Info>
         {p.isMinor ? (
           <Info label="Guardian">
             <Text style={s.dd}>{p.guardianName} </Text>
-            <Tel n={p.guardianPhone} />
+            {CONFIG.collectContactInfo ? <Tel n={p.guardianPhone} /> : null}
           </Info>
         ) : null}
         {p.notes ? <Info label="Notes"><Text style={s.dd}>{p.notes}</Text></Info> : null}
