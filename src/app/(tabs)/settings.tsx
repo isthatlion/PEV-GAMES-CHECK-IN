@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Share } from 'react-native';
-import { B, Button, Card, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
+import { Platform, Share, Text } from 'react-native';
+import { B, Button, Card, ErrorText, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
+import { colors } from '@/lib/theme';
 import { sampleData, toCSV } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 
@@ -33,6 +34,8 @@ export default function Settings() {
   const store = useStore();
   const [name, setName] = useState(store.data.eventName);
   const n = store.data.people.length;
+  const { sync } = store;
+  const online = sync.mode === 'online';
 
   return (
     <Screen>
@@ -54,19 +57,32 @@ export default function Settings() {
       <Card>
         <H3>Crew</H3>
         <P>
-          Signed in on this device as <B>{store.crewName}</B>.
+          Signed in on this device as <B>{store.crewName}</B>
+          {store.crew?.email ? ` (${store.crew.email})` : ''}
+          {store.isAdmin && online ? ' · admin' : ''}.
         </P>
         <Row style={{ marginTop: 8 }}>
-          <Button title="Lock / switch crew member" onPress={store.lock} />
+          {online ? <Button title={store.isAdmin ? 'Manage crew' : 'View crew'} onPress={() => router.push('/crew')} /> : null}
+          <Button title={online ? 'Sign out' : 'Lock / switch crew member'} onPress={store.lock} />
         </Row>
       </Card>
 
       <Card>
         <H3>Data</H3>
-        <P muted small>
-          Prototype: records are saved on this device only ({n} {n === 1 ? 'person' : 'people'}). Shared sync across crew
-          phones is the next step.
-        </P>
+        {online ? (
+          <P small>
+            <Text style={{ color: sync.connected ? colors.ok : colors.warn }}>{sync.connected ? '● Live' : '● Offline'}</Text>
+            {' · '}
+            {n} {n === 1 ? 'person' : 'people'} shared with all crew devices.
+            {sync.pending ? ` ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting to send.` : ' Everything is saved.'}
+          </P>
+        ) : (
+          <P muted small>
+            Records are saved on this device only ({n} {n === 1 ? 'person' : 'people'}). Add the live database settings to
+            share them across crew devices.
+          </P>
+        )}
+        {sync.error ? <ErrorText>{sync.error}</ErrorText> : null}
         <Row style={{ marginTop: 10 }}>
           <Button title="Export spreadsheet (CSV)" onPress={() => exportText(`pev-check-${stamp()}.csv`, toCSV(store.data.people), 'text/csv')} />
           <Button
@@ -78,7 +94,7 @@ export default function Settings() {
               title="Restore backup"
               onPress={async () => {
                 const text = await pickFileOnWeb();
-                if (!text || !(await confirmAsync('Replace all data on this device with this backup?'))) return;
+                if (!text || !(await confirmAsync(online ? 'Replace ALL shared data with this backup?' : 'Replace all data on this device with this backup?'))) return;
                 try {
                   store.replaceAll(text);
                   toast('Backup restored');
@@ -97,12 +113,12 @@ export default function Settings() {
             }}
           />
         </Row>
-        <Row style={{ marginTop: 10 }}>
+        <Row style={{ marginTop: 10, display: !online || store.isAdmin ? 'flex' : 'none' }}>
           <Button
             title="Erase all data"
             variant="danger"
             onPress={async () => {
-              if (!(await confirmAsync('Erase all data?', `This deletes all ${n} records on this device.`, 'Continue'))) return;
+              if (!(await confirmAsync('Erase all data?', online ? `This deletes all ${n} records for every crew device.` : `This deletes all ${n} records on this device.`, 'Continue'))) return;
               if (!(await confirmAsync('Are you sure?', "This can't be undone.", 'Erase everything'))) return;
               store.clear();
               toast('All data erased');

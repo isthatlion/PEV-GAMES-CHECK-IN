@@ -161,7 +161,7 @@ export default function PersonScreen() {
         ))}
       </Card>
       <View style={{ alignItems: 'center', marginTop: 8 }}>
-        <Button title="Delete person" variant="danger" small onPress={act.remove} />
+        {store.isAdmin ? <Button title="Delete person" variant="danger" small onPress={act.remove} /> : null}
       </View>
     </Screen>
   );

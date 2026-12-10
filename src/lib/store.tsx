@@ -1,24 +1,53 @@
 /*
- * Data layer. For now everything is saved on this device (AsyncStorage; localStorage on web).
- * When we move to a shared online database, this is the file that changes.
+ * Data layer.
+ *
+ * ONLINE mode (Supabase configured in .env.local): every crew device shares one live database.
+ *   - Changes show on screen immediately, are saved in a queue on the device, then sent to the
+ *     database. If the Wi-Fi drops, the queue waits and sends when the connection is back.
+ *   - Other devices' changes arrive live (Supabase Realtime).
+ *   - A copy of the data is kept on the device so the app still opens offline.
+ *
+ * LOCAL mode (no Supabase settings): data stays on this device only, like the first prototype.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { CONFIG } from './config';
-import type { EventData, Person, PersonFields } from './types';
+import { supabase } from './supabase';
+import type { EventData, LogEntry, Person, PersonFields } from './types';
 
-const DATA_KEY = 'minipev.data.v2';
-const CREW_KEY = 'minipev.crew';
+/* ---------- Types ---------- */
+export type CrewMember = { email: string; name: string; isAdmin: boolean; addedAt?: string };
+type Me = { name: string; email?: string; isAdmin: boolean } | null;
+export type Sync = { mode: 'local' | 'online'; connected: boolean; pending: number; error: string };
 
-type Crew = { name: string; at: string } | null;
+type Op =
+  | { kind: 'addPerson'; row: Record<string, unknown> }
+  | { kind: 'patchPerson'; id: string; patch: Record<string, unknown> }
+  | { kind: 'deletePerson'; id: string }
+  | { kind: 'addActivity'; row: ActivityRow }
+  | { kind: 'eventName'; name: string }
+  | { kind: 'deleteAll' };
+
+type ActivityRow = { id: string; person_id: string; at: string; by: string; action: string };
 
 type StoreValue = {
   ready: boolean;
   data: EventData;
-  crew: Crew;
+  /** Signed-in crew member (null = show the lock screen). */
+  crew: Me;
   crewName: string;
-  unlock: (name: string) => void;
+  isAdmin: boolean;
+  sync: Sync;
+  /** Online mode: signed in, but this email isn't on the crew list yet. */
+  notOnCrewEmail: string | null;
+  // Sign-in
+  unlock: (name: string) => void; // local mode
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string) => Promise<string | null>;
   lock: () => void;
+  // People
   get: (id: string) => Person | undefined;
   add: (fields: PersonFields) => Person;
   update: (id: string, changes: Partial<Person>, action?: string) => void;
@@ -27,100 +56,450 @@ type StoreValue = {
   setEventName: (name: string) => void;
   replaceAll: (json: string) => void;
   clear: () => void;
+  // Crew list (online, admins)
+  crewList: CrewMember[];
+  saveCrew: (m: CrewMember) => Promise<string | null>;
+  removeCrew: (email: string) => Promise<string | null>;
 };
 
+/* ---------- Helpers ---------- */
+const LOCAL_DATA_KEY = 'minipev.data.v2';
+const LOCAL_CREW_KEY = 'minipev.crew';
+const CACHE_KEY = 'minipev.cache.v1';
+const QUEUE_KEY = 'minipev.queue.v1';
+
 const fresh = (): EventData => ({ eventName: CONFIG.defaultEventName, people: [] });
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 const now = () => new Date().toISOString();
+
+// App field name ↔ database column name.
+const COLS: [keyof Person, string][] = [
+  ['id', 'id'],
+  ['createdAt', 'created_at'],
+  ['role', 'role'],
+  ['firstName', 'first_name'],
+  ['lastName', 'last_name'],
+  ['phone', 'phone'],
+  ['email', 'email'],
+  ['isMinor', 'is_minor'],
+  ['guardianName', 'guardian_name'],
+  ['guardianPhone', 'guardian_phone'],
+  ['emergencyName', 'emergency_name'],
+  ['emergencyPhone', 'emergency_phone'],
+  ['bib', 'bib'],
+  ['deviceType', 'device_type'],
+  ['deviceDesc', 'device_desc'],
+  ['notes', 'notes'],
+  ['waiver', 'waiver'],
+  ['checkedInAt', 'checked_in_at'],
+  ['checkedInBy', 'checked_in_by'],
+  ['deviceCheck', 'device_check'],
+  ['gearCheck', 'gear_check'],
+];
+function toRow(p: Partial<Person>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  for (const [k, c] of COLS) if (k in p) row[c] = (p as Record<string, unknown>)[k] ?? null;
+  return row;
+}
+function fromRow(row: Record<string, unknown>, log: LogEntry[] = []): Person {
+  const p: Record<string, unknown> = { log };
+  for (const [k, c] of COLS) p[k] = row[c] ?? (typeof row[c] === 'boolean' ? false : row[c]);
+  for (const k of ['firstName', 'lastName', 'phone', 'email', 'guardianName', 'guardianPhone', 'emergencyName',
+    'emergencyPhone', 'bib', 'deviceType', 'deviceDesc', 'notes'])
+    p[k] = p[k] ?? '';
+  return p as unknown as Person;
+}
+const toLog = (a: ActivityRow): LogEntry & { id: string } => ({ id: a.id, at: a.at, by: a.by, action: a.action });
+
+/** A dropped connection (retry later) vs. the database saying no (don't retry). */
+function isNetworkError(e: unknown) {
+  const msg = String((e as { message?: string })?.message ?? e);
+  return /network|fetch|timed? ?out|offline|Failed to fetch|Load failed/i.test(msg);
+}
+
+async function fetchAll<T>(table: string, order: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase!.from(table).select('*').order(order).range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data as T[]));
+    if (!data || data.length < 1000) return out;
+  }
+}
 
 const StoreContext = createContext<StoreValue | null>(null);
 
+/* ====================================================================== */
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const online = !!supabase;
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<EventData>(fresh);
-  const [crew, setCrew] = useState<Crew>(null);
   const dataRef = useRef(data);
-  const crewName = crew?.name || 'Crew';
+  const [localCrew, setLocalCrew] = useState<{ name: string } | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [crewList, setCrewList] = useState<CrewMember[]>([]);
+  const [crewLoaded, setCrewLoaded] = useState(false);
+  const [sync, setSync] = useState<Sync>({ mode: online ? 'online' : 'local', connected: false, pending: 0, error: '' });
+  const queue = useRef<Op[]>([]);
+  const flushing = useRef(false);
 
+  const email = session?.user.email?.toLowerCase();
+  const meRow = crewList.find((c) => c.email === email);
+  const crew = useMemo<Me>(
+    () =>
+      online
+        ? session && meRow
+          ? { name: meRow.name, email, isAdmin: meRow.isAdmin }
+          : null
+        : localCrew
+          ? { name: localCrew.name, isAdmin: true }
+          : null,
+    [online, session, meRow, email, localCrew]
+  );
+  const crewName = crew?.name || 'Crew';
+  const crewNameRef = useRef(crewName);
+  crewNameRef.current = crewName;
+
+  /* ---------- state helpers ---------- */
+  const setAll = useCallback(
+    (next: EventData) => {
+      dataRef.current = next;
+      setData(next);
+      AsyncStorage.setItem(online ? CACHE_KEY : LOCAL_DATA_KEY, JSON.stringify(next)).catch(() => {});
+    },
+    [online]
+  );
+  const saveQueue = useCallback(() => {
+    AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(queue.current)).catch(() => {});
+    setSync((s) => ({ ...s, pending: queue.current.length }));
+  }, []);
+
+  /** Apply an operation to the on-screen data (used for our own changes and when replaying the queue). */
+  const applyOp = useCallback((d: EventData, op: Op): EventData => {
+    switch (op.kind) {
+      case 'addPerson': {
+        const p = fromRow(op.row);
+        return d.people.some((x) => x.id === p.id) ? d : { ...d, people: [...d.people, p] };
+      }
+      case 'patchPerson': {
+        const patch = fromRow({ ...op.patch });
+        const keys = Object.keys(op.patch);
+        return {
+          ...d,
+          people: d.people.map((p) => {
+            if (p.id !== op.id) return p;
+            const next = { ...p } as Record<string, unknown>;
+            for (const [k, c] of COLS) if (keys.includes(c)) next[k] = (patch as unknown as Record<string, unknown>)[k];
+            return next as unknown as Person;
+          }),
+        };
+      }
+      case 'deletePerson':
+        return { ...d, people: d.people.filter((p) => p.id !== op.id) };
+      case 'addActivity':
+        return {
+          ...d,
+          people: d.people.map((p) =>
+            p.id === op.row.person_id && !(p.log as (LogEntry & { id?: string })[]).some((l) => l.id === op.row.id)
+              ? { ...p, log: [...p.log, toLog(op.row)] }
+              : p
+          ),
+        };
+      case 'eventName':
+        return { ...d, eventName: op.name };
+      case 'deleteAll':
+        return { ...d, people: [] };
+    }
+  }, []);
+
+  /* ---------- sending the queue ---------- */
+  const sendOp = useCallback(async (op: Op) => {
+    const db = supabase!;
+    switch (op.kind) {
+      case 'addPerson': {
+        let { error } = await db.from('people').upsert(op.row, { onConflict: 'id', ignoreDuplicates: true });
+        // Two devices gave out the same bib while offline: keep the person, clear the bib, flag it.
+        if (error?.code === '23505' && op.row.bib) {
+          const bib = op.row.bib;
+          ({ error } = await db
+            .from('people')
+            .upsert({ ...op.row, bib: '', notes: `${op.row.notes ? `${op.row.notes}\n` : ''}⚠ Bib #${bib} was already taken — assign a new one.` }, { onConflict: 'id', ignoreDuplicates: true }));
+        }
+        return error;
+      }
+      case 'patchPerson':
+        return (await db.from('people').update(op.patch).eq('id', op.id)).error;
+      case 'deletePerson':
+        return (await db.from('people').delete().eq('id', op.id)).error;
+      case 'addActivity':
+        return (await db.from('activity').upsert(op.row, { onConflict: 'id', ignoreDuplicates: true })).error;
+      case 'eventName':
+        return (await db.from('settings').update({ event_name: op.name }).eq('id', 1)).error;
+      case 'deleteAll':
+        return (await db.from('people').delete().neq('id', '')).error;
+    }
+  }, []);
+
+  const flush = useCallback(async () => {
+    if (!online || flushing.current || !queue.current.length) return;
+    flushing.current = true;
+    try {
+      while (queue.current.length) {
+        const op = queue.current[0];
+        let error: unknown = null;
+        try {
+          error = await sendOp(op);
+        } catch (e) {
+          error = e;
+        }
+        if (error && isNetworkError(error)) {
+          setSync((s) => ({ ...s, connected: false }));
+          break; // try again later
+        }
+        if (error) {
+          // The database refused it (e.g. not allowed). Drop it so the queue doesn't jam, and say so.
+          const msg = (error as { message?: string }).message ?? String(error);
+          setSync((s) => ({ ...s, error: `A change couldn't be saved: ${msg}` }));
+        } else {
+          setSync((s) => ({ ...s, connected: true, error: '' }));
+        }
+        queue.current.shift();
+        saveQueue();
+      }
+    } finally {
+      flushing.current = false;
+    }
+  }, [online, sendOp, saveQueue]);
+
+  /** Record a change: show it now, remember it, send it. */
+  const run = useCallback(
+    (ops: Op[]) => {
+      let d = dataRef.current;
+      for (const op of ops) d = applyOp(d, op);
+      setAll(d);
+      if (!online) return;
+      queue.current.push(...ops);
+      saveQueue();
+      flush();
+    },
+    [applyOp, setAll, online, saveQueue, flush]
+  );
+
+  /* ---------- loading everything from the database ---------- */
+  const refresh = useCallback(async () => {
+    if (!online) return;
+    try {
+      const [people, activity, settings, crewRows] = await Promise.all([
+        fetchAll<Record<string, unknown>>('people', 'created_at'),
+        fetchAll<ActivityRow>('activity', 'at'),
+        supabase!.from('settings').select('event_name').eq('id', 1).maybeSingle(),
+        fetchAll<Record<string, unknown>>('crew', 'name'),
+      ]);
+      const logs = new Map<string, LogEntry[]>();
+      for (const a of activity) logs.set(a.person_id, [...(logs.get(a.person_id) ?? []), toLog(a)]);
+      let d: EventData = {
+        eventName: (settings.data?.event_name as string) || CONFIG.defaultEventName,
+        people: people.map((r) => fromRow(r, logs.get(r.id as string) ?? [])),
+      };
+      // Changes not sent yet still win on screen.
+      for (const op of queue.current) d = applyOp(d, op);
+      setAll(d);
+      setCrewList(crewRows.map((c) => ({ email: c.email as string, name: c.name as string, isAdmin: !!c.is_admin, addedAt: c.added_at as string })));
+      setCrewLoaded(true);
+      setSync((s) => ({ ...s, connected: true }));
+    } catch (e) {
+      if (isNetworkError(e)) setSync((s) => ({ ...s, connected: false }));
+      else setSync((s) => ({ ...s, error: String((e as { message?: string }).message ?? e) }));
+      setCrewLoaded(true);
+    }
+  }, [online, applyOp, setAll]);
+
+  /* ---------- start-up ---------- */
   useEffect(() => {
     (async () => {
       try {
-        const [d, c] = await Promise.all([AsyncStorage.getItem(DATA_KEY), AsyncStorage.getItem(CREW_KEY)]);
-        const parsed = d ? (JSON.parse(d) as EventData) : null;
-        if (parsed && Array.isArray(parsed.people)) {
-          // Early test builds saved a generic name; switch those to the real event.
-          if (parsed.eventName === 'Mini PEV Race') parsed.eventName = CONFIG.defaultEventName;
+        if (!online) {
+          const [d, c] = await Promise.all([AsyncStorage.getItem(LOCAL_DATA_KEY), AsyncStorage.getItem(LOCAL_CREW_KEY)]);
+          const parsed = d ? (JSON.parse(d) as EventData) : null;
+          if (parsed && Array.isArray(parsed.people)) {
+            if (parsed.eventName === 'Mini PEV Race') parsed.eventName = CONFIG.defaultEventName;
+            dataRef.current = parsed;
+            setData(parsed);
+          }
+          if (c) setLocalCrew(JSON.parse(c));
+          setReady(true);
+          return;
+        }
+        const [cache, q] = await Promise.all([AsyncStorage.getItem(CACHE_KEY), AsyncStorage.getItem(QUEUE_KEY)]);
+        if (cache) {
+          const parsed = JSON.parse(cache) as EventData;
           dataRef.current = parsed;
           setData(parsed);
         }
-        if (c) setCrew(JSON.parse(c));
+        if (q) queue.current = JSON.parse(q);
+        setSync((s) => ({ ...s, pending: queue.current.length }));
+        const { data: sess } = await supabase!.auth.getSession();
+        setSession(sess.session);
       } catch {
         // Corrupt storage: start clean rather than crash.
       }
       setReady(true);
     })();
-  }, []);
+    if (!online) return;
+    const { data: sub } = supabase!.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, [online]);
 
-  // Every change goes through here: update memory, then save.
-  const commit = useCallback((next: EventData) => {
-    dataRef.current = next;
-    setData(next);
-    AsyncStorage.setItem(DATA_KEY, JSON.stringify(next)).catch(() => {
-      console.warn('Could not save data');
+  /* ---------- when signed in: load, go live, keep retrying ---------- */
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!online || !userId) return;
+    setCrewLoaded(false);
+    refresh().then(flush);
+
+    const db = supabase!;
+    const channel = db
+      .channel('minipev-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'people' }, (msg) => {
+        const d = dataRef.current;
+        if (msg.eventType === 'DELETE') {
+          const id = (msg.old as { id: string }).id;
+          return setAll({ ...d, people: d.people.filter((p) => p.id !== id) });
+        }
+        const row = msg.new as Record<string, unknown>;
+        const existing = d.people.find((p) => p.id === row.id);
+        let next: EventData = existing
+          ? { ...d, people: d.people.map((p) => (p.id === row.id ? fromRow(row, p.log) : p)) }
+          : { ...d, people: [...d.people, fromRow(row)] };
+        for (const op of queue.current) if ('id' in op && op.id === row.id) next = applyOp(next, op);
+        setAll(next);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity' }, (msg) =>
+        setAll(applyOp(dataRef.current, { kind: 'addActivity', row: msg.new as ActivityRow }))
+      )
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings' }, (msg) =>
+        setAll({ ...dataRef.current, eventName: (msg.new as { event_name: string }).event_name })
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'crew' }, () => refresh())
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setSync((s) => ({ ...s, connected: true }));
+          refresh().then(flush); // catch anything missed while disconnected
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          setSync((s) => ({ ...s, connected: false }));
+        }
+      });
+
+    const timer = setInterval(() => flush(), 15000);
+    const appState = AppState.addEventListener('change', (st) => {
+      if (st === 'active') refresh().then(flush);
     });
-  }, []);
+    return () => {
+      clearInterval(timer);
+      appState.remove();
+      db.removeChannel(channel);
+    };
+  }, [online, userId, refresh, flush, applyOp, setAll]);
 
+  /* ---------- public API ---------- */
   const value = useMemo<StoreValue>(() => {
-    const logEntry = (action: string) => ({ at: now(), by: crewName, action });
-    const cur = () => dataRef.current;
+    const activity = (personId: string, action: string): Op => ({
+      kind: 'addActivity',
+      row: { id: uid(), person_id: personId, at: now(), by: crewNameRef.current, action },
+    });
+    const authMsg = (e: { message?: string } | null) => (e ? e.message ?? 'Something went wrong' : null);
+
     return {
-      ready,
+      ready: ready && (!online || !session || crewLoaded),
       data,
       crew,
       crewName,
+      isAdmin: !!crew?.isAdmin,
+      sync,
+      notOnCrewEmail: online && session && crewLoaded && !meRow ? (email ?? '') : null,
+
       unlock(name) {
-        const c = { name, at: now() };
-        setCrew(c);
-        AsyncStorage.setItem(CREW_KEY, JSON.stringify(c));
+        setLocalCrew({ name });
+        AsyncStorage.setItem(LOCAL_CREW_KEY, JSON.stringify({ name, at: now() }));
+      },
+      async signIn(e, password) {
+        const { error } = await supabase!.auth.signInWithPassword({ email: e.trim().toLowerCase(), password });
+        return authMsg(error);
+      },
+      async signUp(e, password) {
+        const { data: res, error } = await supabase!.auth.signUp({ email: e.trim().toLowerCase(), password });
+        if (error) return authMsg(error);
+        if (!res.session) return 'Check your email for a confirmation link, then sign in.';
+        return null;
       },
       lock() {
-        setCrew(null);
-        AsyncStorage.removeItem(CREW_KEY);
+        if (online) {
+          supabase!.auth.signOut();
+          setCrewList([]);
+        } else {
+          setLocalCrew(null);
+          AsyncStorage.removeItem(LOCAL_CREW_KEY);
+        }
       },
+
       get: (id) => data.people.find((p) => p.id === id),
       add(fields) {
-        const p: Person = { ...fields, id: uid(), createdAt: now(), log: [logEntry('Registered')] };
-        commit({ ...cur(), people: [...cur().people, p] });
+        const p: Person = { ...fields, id: uid(), createdAt: now(), log: [] };
+        run([{ kind: 'addPerson', row: toRow(p) }, activity(p.id, 'Registered')]);
         return p;
       },
       update(id, changes, action) {
-        commit({
-          ...cur(),
-          people: cur().people.map((p) =>
-            p.id === id ? { ...p, ...changes, log: action ? [...(p.log || []), logEntry(action)] : p.log } : p
-          ),
-        });
+        const ops: Op[] = [{ kind: 'patchPerson', id, patch: toRow(changes) }];
+        if (action) ops.push(activity(id, action));
+        run(ops);
       },
       remove(id) {
-        commit({ ...cur(), people: cur().people.filter((p) => p.id !== id) });
+        run([{ kind: 'deletePerson', id }]);
       },
       addMany(list) {
-        const added = list.map((f) => ({ log: [], ...f, id: uid(), createdAt: now() }) as Person);
-        commit({ ...cur(), people: [...cur().people, ...added] });
+        const ops: Op[] = [];
+        for (const f of list) {
+          const p = { ...f, id: uid(), createdAt: now() } as Person;
+          ops.push({ kind: 'addPerson', row: toRow(p) });
+          for (const l of f.log ?? []) ops.push({ kind: 'addActivity', row: { id: uid(), person_id: p.id, ...l } });
+        }
+        run(ops);
       },
       setEventName(name) {
-        commit({ ...cur(), eventName: name });
+        run([{ kind: 'eventName', name }]);
       },
       replaceAll(json) {
         const d = JSON.parse(json) as EventData;
         if (!d || !Array.isArray(d.people)) throw new Error('Not a Mini PEV Check backup file');
-        commit(d);
+        const ops: Op[] = [{ kind: 'deleteAll' }, { kind: 'eventName', name: d.eventName || CONFIG.defaultEventName }];
+        for (const p of d.people) {
+          ops.push({ kind: 'addPerson', row: toRow(p) });
+          for (const l of p.log ?? []) ops.push({ kind: 'addActivity', row: { id: uid(), person_id: p.id, at: l.at, by: l.by, action: l.action } });
+        }
+        run(ops);
       },
       clear() {
-        commit(fresh());
+        run([{ kind: 'deleteAll' }]);
+      },
+
+      crewList,
+      async saveCrew(m) {
+        const { error } = await supabase!.from('crew').upsert({
+          email: m.email.trim().toLowerCase(),
+          name: m.name.trim(),
+          is_admin: m.isAdmin,
+          added_by: crewNameRef.current,
+        });
+        if (!error) refresh();
+        return authMsg(error);
+      },
+      async removeCrew(e) {
+        const { error } = await supabase!.from('crew').delete().eq('email', e);
+        if (!error) refresh();
+        return authMsg(error);
       },
     };
-  }, [ready, data, crew, crewName, commit]);
+  }, [ready, online, session, crewLoaded, data, crew, crewName, sync, meRow, email, crewList, run, refresh]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
