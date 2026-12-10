@@ -53,11 +53,13 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
   - [ ] **Team:** compile the model lists, then an admin enters them in Settings → Device models.
 - [ ] #15 Emergency contact: ⏸ ON HOLD for team discussion (first/last name, phone, optional second contact; reverses "no phone numbers" / `collectContactInfo`).
 
-**Phase 5: features**
-- [ ] #18 Area owners (waiver, check-in, device, gear) picked from the crew list; filter Needs attention by owner.
-- [ ] #22 Automatic Supabase keep-alive (scheduled GitHub job).
-- [ ] #9 Paper backup kit: printable check-in sheet, blank waiver and inspection forms, regular exports.
-- [ ] #11 Side menu on wide screens only (optional; keep bottom tabs on phones).
+**Phase 5: features** ⏸ ON HOLD: notes Dec 10, revisit later. Suggested order: keep-alive → paper kit → area owners → side menu.
+- [ ] #22 Supabase keep-alive: scheduled GitHub job touches the database every 3 days (free projects pause after ~7 idle days). GitHub disables scheduled jobs after 60 days with no commits, so push something or open the app by mid-January. No decisions needed.
+- [ ] #9 Paper backup kit: "Print kit" in Settings (computer browser) with a check-in sheet (grouped by role, tick boxes Waiver / In / Device / Gear, bib, notes), a blank paper waiver and blank device/gear inspection sheets. Paper work gets entered back into the app afterwards.
+  - Decide: check-in sheet for racers only or everyone? QR code to the app on each sheet?
+- [ ] #18 Area owners: admins assign crew to Waivers / Check-in / Device / Gear in Manage crew; Needs attention gets a "Mine / Everyone" switch; person page shows each step's owner. Needs one more SQL snippet.
+  - Decide: can one person own several areas (suggested yes)? Can crew pick their own area on the day, or admins only?
+- [ ] #11 Side menu on wide screens only (cosmetic, optional; phones keep bottom tabs).
 
 ### Decisions to make
 - [ ] How long to keep waivers and records after the event. Check with whoever writes the waiver.
