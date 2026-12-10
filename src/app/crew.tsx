@@ -8,19 +8,18 @@ import { colors, font } from '@/lib/theme';
 export default function Crew() {
   const { crewList, isAdmin, crew, saveCrew, removeCrew } = useStore();
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
   const [admin, setAdmin] = useState(false);
   const [err, setErr] = useState('');
 
   const add = async () => {
     setErr('');
-    const e = email.trim().toLowerCase();
-    if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return setErr('Enter a name and a valid email');
-    const msg = await saveCrew({ email: e, name, isAdmin: admin });
-    if (msg) return setErr(msg);
+    const n = name.trim();
+    if (!n) return setErr('Enter a name');
+    if (crewList.some((c) => c.name.toLowerCase() === n.toLowerCase())) return setErr(`${n} is already on the crew`);
+    const msg = await saveCrew({ name: n, isAdmin: admin });
+    if (msg) return setErr(msg.includes('duplicate') ? 'That name is too close to someone already on the crew' : msg);
     toast(`${name.trim()} added`);
     setName('');
-    setEmail('');
     setAdmin(false);
   };
 
@@ -30,13 +29,11 @@ export default function Crew() {
         <Card>
           <H3>Add crew member</H3>
           <P muted small>
-            Add their email here, then they open the app, tap “First time? Create your account” and use that same email.
+            They sign in by picking their name from the list and typing their name as the password. Use the name they&apos;ll
+            recognise (e.g. “Sam B”) — it&apos;s also how their actions show in the activity log.
           </P>
           <View style={{ height: 10 }} />
-          <Row>
-            <Field half label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
-            <Field half label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-          </Row>
+          <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" onSubmitEditing={add} />
           <Checkbox checked={admin} onChange={setAdmin} label="Admin (can manage crew and delete people)" />
           <ErrorText>{err}</ErrorText>
           <Row>
@@ -49,23 +46,22 @@ export default function Crew() {
         <H3>Crew ({crewList.length})</H3>
         {crewList.map((m) => (
           <View
-            key={m.email}
+            key={m.name}
             style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
           >
             <View style={{ flex: 1, minWidth: 180 }}>
               <Text style={{ color: colors.ink, fontFamily: font.semibold, fontSize: 16 }}>
-                {m.name} {m.email === crew?.email ? <Text style={{ color: colors.muted }}>(you)</Text> : null}
+                {m.name} {m.name === crew?.name ? <Text style={{ color: colors.muted }}>(you)</Text> : null}
               </Text>
-              <Text style={{ color: colors.muted, fontFamily: font.body, fontSize: 13 }}>{m.email}</Text>
             </View>
             {m.isAdmin ? <Badge label="ADMIN" bg={colors.badBg} fg={colors.brandBright} /> : null}
-            {isAdmin && m.email !== crew?.email ? (
+            {isAdmin && m.name !== crew?.name ? (
               <Row>
                 <Button
                   small
                   title={m.isAdmin ? 'Make crew' : 'Make admin'}
                   onPress={async () => {
-                    const msg = await saveCrew({ ...m, isAdmin: !m.isAdmin });
+                    const msg = await saveCrew({ name: m.name, isAdmin: !m.isAdmin });
                     toast(msg ?? 'Saved');
                   }}
                 />
@@ -75,7 +71,7 @@ export default function Crew() {
                   title="Remove"
                   onPress={async () => {
                     if (!(await confirmAsync(`Remove ${m.name}?`, 'They will no longer be able to open the app.', 'Remove'))) return;
-                    const msg = await removeCrew(m.email);
+                    const msg = await removeCrew(m.name);
                     toast(msg ?? `${m.name} removed`);
                   }}
                 />

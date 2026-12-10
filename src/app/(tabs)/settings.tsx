@@ -58,7 +58,6 @@ export default function Settings() {
         <H3>Crew</H3>
         <P>
           Signed in on this device as <B>{store.crewName}</B>
-          {store.crew?.email ? ` (${store.crew.email})` : ''}
           {store.isAdmin && online ? ' · admin' : ''}.
         </P>
         <Row style={{ marginTop: 8 }}>

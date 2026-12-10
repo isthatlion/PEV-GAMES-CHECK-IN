@@ -18,8 +18,8 @@ import { supabase } from './supabase';
 import type { EventData, LogEntry, Person, PersonFields } from './types';
 
 /* ---------- Types ---------- */
-export type CrewMember = { email: string; name: string; isAdmin: boolean; addedAt?: string };
-type Me = { name: string; email?: string; isAdmin: boolean } | null;
+export type CrewMember = { name: string; login: string; isAdmin: boolean; addedAt?: string };
+type Me = { name: string; isAdmin: boolean } | null;
 export type Sync = { mode: 'local' | 'online'; connected: boolean; pending: number; error: string };
 
 type Op =
@@ -40,12 +40,14 @@ type StoreValue = {
   crewName: string;
   isAdmin: boolean;
   sync: Sync;
-  /** Online mode: signed in, but this email isn't on the crew list yet. */
-  notOnCrewEmail: string | null;
+  /** Online mode: signed in, but that name was taken off the crew list. */
+  removedFromCrew: boolean;
+  /** Names for the lock-screen dropdown. */
+  crewNames: { name: string; login: string }[];
+  loadCrewNames: () => Promise<string | null>;
   // Sign-in
   unlock: (name: string) => void; // local mode
-  signIn: (email: string, password: string) => Promise<string | null>;
-  signUp: (email: string, password: string) => Promise<string | null>;
+  signIn: (name: string, password: string) => Promise<string | null>;
   lock: () => void;
   // People
   get: (id: string) => Person | undefined;
@@ -58,8 +60,8 @@ type StoreValue = {
   clear: () => void;
   // Crew list (online, admins)
   crewList: CrewMember[];
-  saveCrew: (m: CrewMember) => Promise<string | null>;
-  removeCrew: (email: string) => Promise<string | null>;
+  saveCrew: (m: { name: string; isAdmin: boolean }) => Promise<string | null>;
+  removeCrew: (name: string) => Promise<string | null>;
 };
 
 /* ---------- Helpers ---------- */
@@ -139,22 +141,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [crewList, setCrewList] = useState<CrewMember[]>([]);
   const [crewLoaded, setCrewLoaded] = useState(false);
+  const [crewNames, setCrewNames] = useState<{ name: string; login: string }[]>([]);
   const [sync, setSync] = useState<Sync>({ mode: online ? 'online' : 'local', connected: false, pending: 0, error: '' });
   const queue = useRef<Op[]>([]);
   const flushing = useRef(false);
 
   const email = session?.user.email?.toLowerCase();
-  const meRow = crewList.find((c) => c.email === email);
+  const meRow = crewList.find((c) => c.login === email);
   const crew = useMemo<Me>(
     () =>
       online
         ? session && meRow
-          ? { name: meRow.name, email, isAdmin: meRow.isAdmin }
+          ? { name: meRow.name, isAdmin: meRow.isAdmin }
           : null
         : localCrew
           ? { name: localCrew.name, isAdmin: true }
           : null,
-    [online, session, meRow, email, localCrew]
+    [online, session, meRow, localCrew]
   );
   const crewName = crew?.name || 'Crew';
   const crewNameRef = useRef(crewName);
@@ -304,7 +307,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Changes not sent yet still win on screen.
       for (const op of queue.current) d = applyOp(d, op);
       setAll(d);
-      setCrewList(crewRows.map((c) => ({ email: c.email as string, name: c.name as string, isAdmin: !!c.is_admin, addedAt: c.added_at as string })));
+      setCrewList(crewRows.map((c) => ({ name: c.name as string, login: c.login as string, isAdmin: !!c.is_admin, addedAt: c.added_at as string })));
       setCrewLoaded(true);
       setSync((s) => ({ ...s, connected: true }));
     } catch (e) {
@@ -401,6 +404,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [online, userId, refresh, flush, applyOp, setAll]);
 
+  /** Stable, so the lock screen can call it once on open without looping. */
+  const loadCrewNames = useCallback(async () => {
+    const { data: rows, error } = await supabase!.rpc('crew_names');
+    if (error) return isNetworkError(error) ? 'No connection — check the Wi-Fi and try again.' : error.message;
+    setCrewNames((rows ?? []) as { name: string; login: string }[]);
+    return null;
+  }, []);
+
   /* ---------- public API ---------- */
   const value = useMemo<StoreValue>(() => {
     const activity = (personId: string, action: string): Op => ({
@@ -416,21 +427,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       crewName,
       isAdmin: !!crew?.isAdmin,
       sync,
-      notOnCrewEmail: online && session && crewLoaded && !meRow ? (email ?? '') : null,
+      removedFromCrew: !!(online && session && crewLoaded && !meRow),
+      crewNames,
+      loadCrewNames,
 
       unlock(name) {
         setLocalCrew({ name });
         AsyncStorage.setItem(LOCAL_CREW_KEY, JSON.stringify({ name, at: now() }));
       },
-      async signIn(e, password) {
-        const { error } = await supabase!.auth.signInWithPassword({ email: e.trim().toLowerCase(), password });
+      async signIn(name, typed) {
+        const member = crewNames.find((c) => c.name === name);
+        if (!member) return 'Pick your name from the list';
+        // Failsafe: the password is the person's own name, so a wrong pick shows up here.
+        if (typed.trim().toLowerCase() !== name.trim().toLowerCase())
+          return `That password doesn't match ${name}. Check you picked your own name.`;
+        // Each name has its own login behind the scenes (Supabase needs 6+ characters).
+        const password = `minipev:${name.trim().toLowerCase()}`;
+        let { error } = await supabase!.auth.signInWithPassword({ email: member.login, password });
+        if (error?.message === 'Invalid login credentials') {
+          // First time this name signs in: create its login.
+          const res = await supabase!.auth.signUp({ email: member.login, password });
+          if (res.error) return authMsg(res.error);
+          if (!res.data.session)
+            return 'Setup needed: in Supabase, turn off "Confirm email" (Authentication → Sign In / Providers → Email).';
+          error = null;
+        }
         return authMsg(error);
-      },
-      async signUp(e, password) {
-        const { data: res, error } = await supabase!.auth.signUp({ email: e.trim().toLowerCase(), password });
-        if (error) return authMsg(error);
-        if (!res.session) return 'Check your email for a confirmation link, then sign in.';
-        return null;
       },
       lock() {
         if (online) {
@@ -485,7 +507,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       crewList,
       async saveCrew(m) {
         const { error } = await supabase!.from('crew').upsert({
-          email: m.email.trim().toLowerCase(),
           name: m.name.trim(),
           is_admin: m.isAdmin,
           added_by: crewNameRef.current,
@@ -493,13 +514,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!error) refresh();
         return authMsg(error);
       },
-      async removeCrew(e) {
-        const { error } = await supabase!.from('crew').delete().eq('email', e);
+      async removeCrew(name) {
+        const { error } = await supabase!.from('crew').delete().eq('name', name);
         if (!error) refresh();
         return authMsg(error);
       },
     };
-  }, [ready, online, session, crewLoaded, data, crew, crewName, sync, meRow, email, crewList, run, refresh]);
+  }, [ready, online, session, crewLoaded, data, crew, crewName, sync, meRow, crewList, crewNames, loadCrewNames, run, refresh]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

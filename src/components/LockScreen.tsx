@@ -1,19 +1,23 @@
-import { useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useState } from 'react';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CONFIG } from '@/lib/config';
 import { useStore } from '@/lib/store';
 import { colors, font, logos } from '@/lib/theme';
 import { Button, Card, ErrorText, Eyebrow, Field, H1 } from './ui';
 
 export function LockScreen() {
-  const { unlock, signIn, signUp, lock, notOnCrewEmail, sync } = useStore();
+  const { unlock, signIn, lock, removedFromCrew, crewNames, loadCrewNames, sync } = useStore();
   const online = sync.mode === 'online';
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [email, setEmail] = useState('');
-  const [newAccount, setNewAccount] = useState(false);
+  const [open, setOpen] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (online) loadCrewNames().then((m) => m && setErr(m));
+  }, [online, loadCrewNames]);
 
   const submit = async () => {
     setErr('');
@@ -22,12 +26,12 @@ export function LockScreen() {
       if (code.trim() !== CONFIG.crewPasscode) return setErr('Wrong passcode');
       return unlock(name.trim());
     }
-    if (!email.trim() || !code) return setErr('Enter your email and password');
-    if (newAccount && code.length < 8) return setErr('Use at least 8 characters for your password');
+    if (!name) return setErr('Pick your name from the list');
+    if (!code.trim()) return setErr('Enter your password');
     setBusy(true);
-    const msg = newAccount ? await signUp(email, code) : await signIn(email, code);
+    const msg = await signIn(name, code);
     setBusy(false);
-    if (msg) setErr(msg === 'Invalid login credentials' ? 'Wrong email or password' : msg);
+    if (msg) setErr(msg);
   };
 
   return (
@@ -41,47 +45,64 @@ export function LockScreen() {
           <View style={{ alignItems: 'center', marginBottom: 18 }}>
             <H1 accent="CHECK-IN">CREW</H1>
           </View>
-          {notOnCrewEmail !== null ? (
+          {removedFromCrew ? (
             <Card style={s.card}>
               <Text style={s.msg}>
-                You&apos;re signed in as <Text style={{ color: colors.ink }}>{notOnCrewEmail}</Text>, but that email isn&apos;t on the
-                crew list yet. Ask an event admin to add you, then try again.
+                That name has been taken off the crew list. Ask an event admin to add you back, then sign in again.
               </Text>
               <Button title="Sign out" onPress={lock} style={{ marginTop: 12 }} />
             </Card>
           ) : online ? (
             <Card style={s.card}>
+              <Text style={s.label}>YOUR NAME</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setOpen(!open)}
+                style={[s.select, open && { borderColor: colors.brandBright }]}
+              >
+                <Text style={[s.selectText, !name && { color: colors.placeholder }]}>{name || 'Pick your name'}</Text>
+                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+              </Pressable>
+              {open ? (
+                <View style={s.list}>
+                  {crewNames.length ? (
+                    crewNames.map((c) => (
+                      <Pressable
+                        key={c.name}
+                        onPress={() => {
+                          setName(c.name);
+                          setOpen(false);
+                          setErr('');
+                        }}
+                        style={({ pressed }) => [s.option, (pressed || c.name === name) && { backgroundColor: colors.field }]}
+                      >
+                        <Text style={[s.optionText, c.name === name && { color: colors.brandBright }]}>{c.name}</Text>
+                      </Pressable>
+                    ))
+                  ) : (
+                    <Text style={[s.optionText, { color: colors.muted, padding: 12 }]}>No crew added yet</Text>
+                  )}
+                </View>
+              ) : null}
+              <View style={{ height: 14 }} />
               <Field
-                label="Email"
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                textContentType="username"
-              />
-              <Field
-                label={newAccount ? 'Choose a password' : 'Password'}
+                label="Password"
                 value={code}
                 onChangeText={setCode}
                 secureTextEntry
                 autoCapitalize="none"
-                autoComplete={newAccount ? 'new-password' : 'current-password'}
-                textContentType={newAccount ? 'newPassword' : 'password'}
+                autoComplete="off"
                 onSubmitEditing={submit}
                 returnKeyType="go"
               />
               <ErrorText>{err}</ErrorText>
               <Button
-                title={busy ? 'Please wait…' : newAccount ? 'Create account' : 'Sign in'}
+                title={busy ? 'Please wait…' : 'Sign in'}
                 variant="primary"
                 onPress={submit}
                 disabled={busy}
                 style={{ marginTop: 4 }}
               />
-              <Text style={s.switch} onPress={() => (setNewAccount(!newAccount), setErr(''))}>
-                {newAccount ? 'Already have an account? Sign in' : 'First time? Create your account'}
-              </Text>
             </Card>
           ) : (
             <Card style={s.card}>
@@ -114,6 +135,21 @@ const s = StyleSheet.create({
   card: { padding: 20 },
   erider: { width: 130, height: 28, alignSelf: 'center', marginTop: 18, opacity: 0.9 },
   msg: { color: colors.text2, fontFamily: font.body, fontSize: 15, lineHeight: 21 },
-  switch: { color: colors.brandBright, fontFamily: font.semibold, fontSize: 14, textAlign: 'center', marginTop: 14 },
+  label: { color: colors.muted, fontFamily: font.semibold, fontSize: 12, letterSpacing: 1.2, marginBottom: 6 },
+  select: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.field,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 2,
+    paddingHorizontal: 12,
+    minHeight: 46,
+  },
+  selectText: { color: colors.ink, fontFamily: font.medium, fontSize: 16 },
+  list: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.line, backgroundColor: colors.card, maxHeight: 260, overflow: 'scroll' },
+  option: { paddingHorizontal: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  optionText: { color: colors.ink, fontFamily: font.medium, fontSize: 16 },
   foot: { textAlign: 'center', color: colors.muted, fontFamily: font.body, fontSize: 13, marginTop: 8 },
 });
