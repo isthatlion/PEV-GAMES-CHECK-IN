@@ -27,7 +27,7 @@ export function LockScreen() {
       return unlock(name.trim());
     }
     if (!name) return setErr('Pick your name from the list');
-    if (!code.trim()) return setErr('Enter your password');
+    if (!code.trim()) return setErr('Enter your PIN');
     setBusy(true);
     const msg = await signIn(name, code);
     setBusy(false);
@@ -76,7 +76,10 @@ export function LockScreen() {
                         }}
                         style={({ pressed }) => [s.option, (pressed || c.name === name) && { backgroundColor: colors.field }]}
                       >
-                        <Text style={[s.optionText, c.name === name && { color: colors.brandBright }]}>{c.name}</Text>
+                        <Text style={[s.optionText, c.name === name && { color: colors.brandBright }]}>
+                          {c.name}
+                          {c.has_pin ? '' : <Text style={{ color: colors.muted, fontSize: 13 }}>  · no PIN yet</Text>}
+                        </Text>
                       </Pressable>
                     ))
                   ) : (
@@ -86,11 +89,13 @@ export function LockScreen() {
               ) : null}
               <View style={{ height: 14 }} />
               <Field
-                label="Password"
+                label="PIN"
                 value={code}
-                onChangeText={setCode}
+                onChangeText={(t) => setCode(t.replace(/[^0-9]/g, '').slice(0, 8))}
                 secureTextEntry
-                autoCapitalize="none"
+                keyboardType="number-pad"
+                inputMode="numeric"
+                maxLength={8}
                 autoComplete="off"
                 onSubmitEditing={submit}
                 returnKeyType="go"

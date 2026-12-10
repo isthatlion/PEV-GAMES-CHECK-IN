@@ -1,12 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
-import { Image } from 'react-native';
+import { Image, View } from 'react-native';
+import { SyncLight } from '@/components/SyncStatus';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, logos, navHeader } from '@/lib/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 function TabIcon({ name, color, size }: { name: IconName; color: unknown; size: number }) {
   return <Ionicons name={name} color={color as string} size={Math.min(size, 24)} />;
+}
+function HeaderRight() {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <SyncLight />
+      <GamesLogo />
+    </View>
+  );
 }
 function GamesLogo() {
   return (
@@ -27,7 +36,7 @@ export default function TabsLayout() {
         ...navHeader,
         headerStyle: { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: 'rgba(255,59,48,0.25)' },
         headerTitleAlign: 'left',
-        headerRight: GamesLogo,
+        headerRight: HeaderRight,
         tabBarActiveTintColor: colors.brandBright,
         tabBarInactiveTintColor: colors.muted,
         // Explicit height: Bebas Neue sits low in its box and was getting clipped.

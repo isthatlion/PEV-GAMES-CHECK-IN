@@ -1,25 +1,35 @@
-/* Crew list: who may sign in. Admins can add, change and remove crew. */
+/* Crew list: who may sign in. Admins add crew, set PINs, and choose who else is an admin. */
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { B, Badge, Button, Card, Checkbox, ErrorText, Field, H3, P, Row, Screen, confirmAsync, toast } from '@/components/ui';
-import { useStore } from '@/lib/store';
+import { useStore, type CrewMember } from '@/lib/store';
 import { colors, font } from '@/lib/theme';
 
+const digits = (t: string) => t.replace(/[^0-9]/g, '').slice(0, 8);
+const okPin = (p: string) => /^[0-9]{4,8}$/.test(p);
+
 export default function Crew() {
-  const { crewList, isAdmin, crew, saveCrew, removeCrew } = useStore();
+  const { crewList, isAdmin, saveCrew, setPin } = useStore();
   const [name, setName] = useState('');
+  const [pin, setPinText] = useState('');
   const [admin, setAdmin] = useState(false);
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const add = async () => {
     setErr('');
     const n = name.trim();
     if (!n) return setErr('Enter a name');
+    if (!okPin(pin)) return setErr('Give them a PIN of 4 to 8 digits');
     if (crewList.some((c) => c.name.toLowerCase() === n.toLowerCase())) return setErr(`${n} is already on the crew`);
-    const msg = await saveCrew({ name: n, isAdmin: admin });
+    setBusy(true);
+    let msg = await saveCrew({ name: n, isAdmin: admin });
+    if (!msg) msg = await setPin(n, pin);
+    setBusy(false);
     if (msg) return setErr(msg.includes('duplicate') ? 'That name is too close to someone already on the crew' : msg);
-    toast(`${name.trim()} added`);
+    toast(`${n} added — PIN set`);
     setName('');
+    setPinText('');
     setAdmin(false);
   };
 
@@ -29,15 +39,27 @@ export default function Crew() {
         <Card>
           <H3>Add crew member</H3>
           <P muted small>
-            They sign in by picking their name from the list and typing their name as the password. Use the name they&apos;ll
-            recognise (e.g. “Sam B”) — it&apos;s also how their actions show in the activity log.
+            They sign in by picking their name and typing their PIN. Tell them their PIN in person. The name is also how their
+            actions show in the activity log, so use one people recognise (e.g. “Sam B”).
           </P>
           <View style={{ height: 10 }} />
-          <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" onSubmitEditing={add} />
-          <Checkbox checked={admin} onChange={setAdmin} label="Admin (can manage crew and delete people)" />
+          <Row>
+            <Field half label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
+            <Field
+              half
+              label="PIN (4–8 digits)"
+              value={pin}
+              onChangeText={(t) => setPinText(digits(t))}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              maxLength={8}
+              onSubmitEditing={add}
+            />
+          </Row>
+          <Checkbox checked={admin} onChange={setAdmin} label="Admin (can manage crew, set PINs, delete people, erase or restore data)" />
           <ErrorText>{err}</ErrorText>
           <Row>
-            <Button title="Add to crew" variant="primary" onPress={add} />
+            <Button title={busy ? 'Adding…' : 'Add to crew'} variant="primary" onPress={add} disabled={busy} />
           </Row>
         </Card>
       ) : null}
@@ -45,46 +67,92 @@ export default function Crew() {
       <Card>
         <H3>Crew ({crewList.length})</H3>
         {crewList.map((m) => (
-          <View
-            key={m.name}
-            style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
-          >
-            <View style={{ flex: 1, minWidth: 180 }}>
-              <Text style={{ color: colors.ink, fontFamily: font.semibold, fontSize: 16 }}>
-                {m.name} {m.name === crew?.name ? <Text style={{ color: colors.muted }}>(you)</Text> : null}
-              </Text>
-            </View>
-            {m.isAdmin ? <Badge label="ADMIN" bg={colors.badBg} fg={colors.brandBright} /> : null}
-            {isAdmin && m.name !== crew?.name ? (
-              <Row>
-                <Button
-                  small
-                  title={m.isAdmin ? 'Make crew' : 'Make admin'}
-                  onPress={async () => {
-                    const msg = await saveCrew({ name: m.name, isAdmin: !m.isAdmin });
-                    toast(msg ?? 'Saved');
-                  }}
-                />
-                <Button
-                  small
-                  variant="danger"
-                  title="Remove"
-                  onPress={async () => {
-                    if (!(await confirmAsync(`Remove ${m.name}?`, 'They will no longer be able to open the app.', 'Remove'))) return;
-                    const msg = await removeCrew(m.name);
-                    toast(msg ?? `${m.name} removed`);
-                  }}
-                />
-              </Row>
-            ) : null}
-          </View>
+          <CrewRow key={m.name} m={m} />
         ))}
         {!isAdmin ? (
           <P muted small>
-            Only <B>admins</B> can add or remove crew.
+            Only <B>admins</B> can add crew or set PINs.
           </P>
         ) : null}
       </Card>
     </Screen>
+  );
+}
+
+function CrewRow({ m }: { m: CrewMember }) {
+  const { isAdmin, crew, saveCrew, removeCrew, setPin } = useStore();
+  const [editing, setEditing] = useState(false);
+  const [pin, setPinText] = useState('');
+  const [err, setErr] = useState('');
+  const me = m.name === crew?.name;
+
+  const savePin = async () => {
+    if (!okPin(pin)) return setErr('4 to 8 digits');
+    const msg = await setPin(m.name, pin);
+    if (msg) return setErr(msg);
+    toast(me ? 'Your PIN was changed — sign in again with the new one' : `PIN set for ${m.name}`);
+    setEditing(false);
+    setPinText('');
+    setErr('');
+  };
+
+  return (
+    <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <View style={{ flex: 1, minWidth: 160 }}>
+          <Text style={{ color: colors.ink, fontFamily: font.semibold, fontSize: 16 }}>
+            {m.name} {me ? <Text style={{ color: colors.muted }}>(you)</Text> : null}
+          </Text>
+        </View>
+        {m.isAdmin ? <Badge label="ADMIN" bg={colors.badBg} fg={colors.brandBright} /> : null}
+        {!m.hasPin ? <Badge label="NO PIN — CAN'T SIGN IN" bg={colors.todoBg} fg={colors.warn} /> : null}
+      </View>
+      {isAdmin ? (
+        <Row>
+          <Button small title={m.hasPin ? 'Reset PIN' : 'Set PIN'} onPress={() => setEditing(!editing)} />
+          {!me ? (
+            <>
+              <Button
+                small
+                title={m.isAdmin ? 'Make crew' : 'Make admin'}
+                onPress={async () => {
+                  const msg = await saveCrew({ name: m.name, isAdmin: !m.isAdmin });
+                  toast(msg ?? 'Saved');
+                }}
+              />
+              <Button
+                small
+                variant="danger"
+                title="Remove"
+                onPress={async () => {
+                  if (!(await confirmAsync(`Remove ${m.name}?`, 'They will no longer be able to open the app.', 'Remove'))) return;
+                  const msg = await removeCrew(m.name);
+                  toast(msg ?? `${m.name} removed`);
+                }}
+              />
+            </>
+          ) : null}
+        </Row>
+      ) : null}
+      {editing ? (
+        <View style={{ gap: 4 }}>
+          <Row style={{ alignItems: 'flex-end' }}>
+            <Field
+              half
+              label={`New PIN for ${m.name}`}
+              value={pin}
+              onChangeText={(t) => setPinText(digits(t))}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              maxLength={8}
+              onSubmitEditing={savePin}
+            />
+            <Button small variant="primary" title="Save PIN" onPress={savePin} />
+          </Row>
+          <ErrorText>{err}</ErrorText>
+          <P muted small>A new PIN signs {me ? 'you' : m.name} out on every device.</P>
+        </View>
+      ) : null}
+    </View>
   );
 }

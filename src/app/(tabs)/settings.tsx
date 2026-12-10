@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Share, Text } from 'react-native';
+import { Platform, Share, Text, View } from 'react-native';
 import { B, Button, Card, ErrorText, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
 import { colors } from '@/lib/theme';
 import { sampleData, toCSV } from '@/lib/logic';
@@ -88,43 +88,122 @@ export default function Settings() {
             title="Download backup"
             onPress={() => exportText(`pev-check-backup-${stamp()}.json`, JSON.stringify(store.data, null, 2), 'application/json')}
           />
-          {Platform.OS === 'web' ? (
-            <Button
-              title="Restore backup"
-              onPress={async () => {
-                const text = await pickFileOnWeb();
-                if (!text || !(await confirmAsync(online ? 'Replace ALL shared data with this backup?' : 'Replace all data on this device with this backup?'))) return;
-                try {
-                  store.replaceAll(text);
-                  toast('Backup restored');
-                } catch (e) {
-                  notify('Could not restore', (e as Error).message);
-                }
-              }}
-            />
-          ) : null}
-          <Button
-            title="Load sample data"
-            onPress={() => {
-              store.addMany(sampleData());
-              toast('Sample people added');
-              router.navigate('/');
-            }}
-          />
-        </Row>
-        <Row style={{ marginTop: 10, display: !online || store.isAdmin ? 'flex' : 'none' }}>
-          <Button
-            title="Erase all data"
-            variant="danger"
-            onPress={async () => {
-              if (!(await confirmAsync('Erase all data?', online ? `This deletes all ${n} records for every crew device.` : `This deletes all ${n} records on this device.`, 'Continue'))) return;
-              if (!(await confirmAsync('Are you sure?', "This can't be undone.", 'Erase everything'))) return;
-              store.clear();
-              toast('All data erased');
-            }}
-          />
         </Row>
       </Card>
+
+      {store.isAdmin ? <AdminTools /> : null}
     </Screen>
+  );
+}
+
+type Danger = { word: 'ERASE' | 'RESTORE'; text?: string } | null;
+
+/** Admin-only tools that change everyone's data. Each needs the confirm word typed out. */
+function AdminTools() {
+  const store = useStore();
+  const online = store.sync.mode === 'online';
+  const n = store.data.people.length;
+  const [danger, setDanger] = useState<Danger>(null);
+  const [typed, setTyped] = useState('');
+
+  const cancel = () => {
+    setDanger(null);
+    setTyped('');
+  };
+  const go = () => {
+    if (!danger || typed.trim().toUpperCase() !== danger.word) return;
+    if (danger.word === 'ERASE') {
+      store.clear();
+      toast('All data erased');
+    } else {
+      try {
+        store.replaceAll(danger.text ?? '');
+        toast('Backup restored');
+      } catch (e) {
+        notify('Could not restore', (e as Error).message);
+      }
+    }
+    cancel();
+  };
+
+  let backupCount = 0;
+  if (danger?.word === 'RESTORE') {
+    try {
+      backupCount = (JSON.parse(danger.text ?? '') as { people?: unknown[] }).people?.length ?? 0;
+    } catch {
+      backupCount = 0;
+    }
+  }
+
+  return (
+    <Card style={{ borderColor: colors.brand }}>
+      <H3>Admin tools</H3>
+      <P muted small>
+        Only admins see this. These change {online ? 'the data on every crew device' : 'all data on this device'}.
+      </P>
+      <Row style={{ marginTop: 10 }}>
+        {Platform.OS === 'web' ? (
+          <Button
+            title="Restore backup"
+            onPress={async () => {
+              const text = await pickFileOnWeb();
+              if (text) setDanger({ word: 'RESTORE', text });
+            }}
+          />
+        ) : null}
+        <Button
+          title="Load sample data"
+          onPress={async () => {
+            if (
+              !(await confirmAsync(
+                'Add sample people?',
+                online ? 'This adds 9 made-up people to the LIVE list every crew member sees. Use it for testing only.' : 'Adds 9 made-up people for testing.',
+                'Add samples'
+              ))
+            )
+              return;
+            store.addMany(sampleData());
+            toast('Sample people added');
+            router.navigate('/');
+          }}
+        />
+        <Button title="Erase all data" variant="danger" onPress={() => setDanger({ word: 'ERASE' })} />
+      </Row>
+
+      {danger ? (
+        <View style={{ marginTop: 14, padding: 12, borderWidth: 1, borderColor: colors.bad, backgroundColor: colors.badBg, gap: 8 }}>
+          <P>
+            {danger.word === 'ERASE' ? (
+              <>
+                This permanently deletes <B>all {n} people</B>, their waivers, check-ins, inspections and activity
+                {online ? ' for every crew device' : ''}. It can&apos;t be undone.
+              </>
+            ) : (
+              <>
+                This replaces <B>all {n} people</B> with the <B>{backupCount}</B> in the backup file
+                {online ? ', for every crew device' : ''}.
+              </>
+            )}
+          </P>
+          <Field
+            label={`Type ${danger.word} to confirm`}
+            value={typed}
+            onChangeText={setTyped}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            onSubmitEditing={go}
+          />
+          <Row>
+            <Button title="Cancel" onPress={cancel} />
+            <Button
+              title={danger.word === 'ERASE' ? 'Erase everything' : 'Restore backup'}
+              variant="danger"
+              disabled={typed.trim().toUpperCase() !== danger.word}
+              onPress={go}
+            />
+          </Row>
+        </View>
+      ) : null}
+    </Card>
   );
 }

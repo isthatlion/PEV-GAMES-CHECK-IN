@@ -18,7 +18,8 @@ import { supabase } from './supabase';
 import type { EventData, LogEntry, Person, PersonFields } from './types';
 
 /* ---------- Types ---------- */
-export type CrewMember = { name: string; login: string; isAdmin: boolean; addedAt?: string };
+export type CrewMember = { name: string; login: string; isAdmin: boolean; hasPin: boolean; addedAt?: string };
+export type CrewName = { name: string; login: string; has_pin: boolean };
 type Me = { name: string; isAdmin: boolean } | null;
 export type Sync = { mode: 'local' | 'online'; connected: boolean; pending: number; error: string };
 
@@ -43,8 +44,10 @@ type StoreValue = {
   /** Online mode: signed in, but that name was taken off the crew list. */
   removedFromCrew: boolean;
   /** Names for the lock-screen dropdown. */
-  crewNames: { name: string; login: string }[];
+  crewNames: CrewName[];
   loadCrewNames: () => Promise<string | null>;
+  /** Fetch one person's latest record (call when a screen about them opens). */
+  refreshPerson: (id: string) => void;
   // Sign-in
   unlock: (name: string) => void; // local mode
   signIn: (name: string, password: string) => Promise<string | null>;
@@ -62,6 +65,8 @@ type StoreValue = {
   crewList: CrewMember[];
   saveCrew: (m: { name: string; isAdmin: boolean }) => Promise<string | null>;
   removeCrew: (name: string) => Promise<string | null>;
+  /** Admins: set or reset someone's PIN (signs them out everywhere). */
+  setPin: (name: string, pin: string) => Promise<string | null>;
 };
 
 /* ---------- Helpers ---------- */
@@ -141,7 +146,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [crewList, setCrewList] = useState<CrewMember[]>([]);
   const [crewLoaded, setCrewLoaded] = useState(false);
-  const [crewNames, setCrewNames] = useState<{ name: string; login: string }[]>([]);
+  const [crewNames, setCrewNames] = useState<CrewName[]>([]);
   const [sync, setSync] = useState<Sync>({ mode: online ? 'online' : 'local', connected: false, pending: 0, error: '' });
   const queue = useRef<Op[]>([]);
   const flushing = useRef(false);
@@ -307,7 +312,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Changes not sent yet still win on screen.
       for (const op of queue.current) d = applyOp(d, op);
       setAll(d);
-      setCrewList(crewRows.map((c) => ({ name: c.name as string, login: c.login as string, isAdmin: !!c.is_admin, addedAt: c.added_at as string })));
+      setCrewList(
+        crewRows.map((c) => ({
+          name: c.name as string,
+          login: c.login as string,
+          isAdmin: !!c.is_admin,
+          hasPin: !!c.has_pin,
+          addedAt: c.added_at as string,
+        }))
+      );
       setCrewLoaded(true);
       setSync((s) => ({ ...s, connected: true }));
     } catch (e) {
@@ -393,13 +406,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       });
 
-    const timer = setInterval(() => flush(), 15000);
+    // Every 15 s: retry anything waiting, and check the database still answers.
+    const ping = async () => {
+      flush();
+      try {
+        const { error } = await db.from('settings').select('id').eq('id', 1).maybeSingle();
+        // Any answer (even a refusal) means the database is reachable.
+        setSync((s) => ({ ...s, connected: !error || !isNetworkError(error) }));
+      } catch {
+        setSync((s) => ({ ...s, connected: false }));
+      }
+    };
+    const timer = setInterval(ping, 15000);
     const appState = AppState.addEventListener('change', (st) => {
       if (st === 'active') refresh().then(flush);
     });
+    // Web: the browser knows straight away when Wi-Fi drops or returns.
+    const w = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+    const goOffline = () => setSync((s) => ({ ...s, connected: false }));
+    const goOnline = () => refresh().then(flush);
+    w?.addEventListener('offline', goOffline);
+    w?.addEventListener('online', goOnline);
     return () => {
       clearInterval(timer);
       appState.remove();
+      w?.removeEventListener('offline', goOffline);
+      w?.removeEventListener('online', goOnline);
       db.removeChannel(channel);
     };
   }, [online, userId, refresh, flush, applyOp, setAll]);
@@ -408,9 +440,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadCrewNames = useCallback(async () => {
     const { data: rows, error } = await supabase!.rpc('crew_names');
     if (error) return isNetworkError(error) ? 'No connection — check the Wi-Fi and try again.' : error.message;
-    setCrewNames((rows ?? []) as { name: string; login: string }[]);
+    setCrewNames((rows ?? []) as CrewName[]);
     return null;
   }, []);
+
+  const refreshPerson = useCallback(
+    async (id: string) => {
+      if (!online) return;
+      try {
+        const [{ data: row, error }, { data: acts }] = await Promise.all([
+          supabase!.from('people').select('*').eq('id', id).maybeSingle(),
+          supabase!.from('activity').select('*').eq('person_id', id).order('at'),
+        ]);
+        if (error || !row) return;
+        const d = dataRef.current;
+        let next: EventData = {
+          ...d,
+          people: d.people.some((p) => p.id === id)
+            ? d.people.map((p) => (p.id === id ? fromRow(row, ((acts ?? []) as ActivityRow[]).map(toLog)) : p))
+            : [...d.people, fromRow(row, ((acts ?? []) as ActivityRow[]).map(toLog))],
+        };
+        for (const op of queue.current) if (('id' in op && op.id === id) || (op.kind === 'addActivity' && op.row.person_id === id)) next = applyOp(next, op);
+        setAll(next);
+      } catch {
+        // Offline: keep what we have.
+      }
+    },
+    [online, applyOp, setAll]
+  );
 
   /* ---------- public API ---------- */
   const value = useMemo<StoreValue>(() => {
@@ -430,28 +487,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removedFromCrew: !!(online && session && crewLoaded && !meRow),
       crewNames,
       loadCrewNames,
+      refreshPerson,
 
       unlock(name) {
         setLocalCrew({ name });
         AsyncStorage.setItem(LOCAL_CREW_KEY, JSON.stringify({ name, at: now() }));
       },
-      async signIn(name, typed) {
+      async signIn(name, pin) {
         const member = crewNames.find((c) => c.name === name);
         if (!member) return 'Pick your name from the list';
-        // Failsafe: the password is the person's own name, so a wrong pick shows up here.
-        if (typed.trim().toLowerCase() !== name.trim().toLowerCase())
-          return `That password doesn't match ${name}. Check you picked your own name.`;
-        // Each name has its own login behind the scenes (Supabase needs 6+ characters).
-        const password = `minipev:${name.trim().toLowerCase()}`;
-        let { error } = await supabase!.auth.signInWithPassword({ email: member.login, password });
-        if (error?.message === 'Invalid login credentials') {
-          // First time this name signs in: create its login.
-          const res = await supabase!.auth.signUp({ email: member.login, password });
-          if (res.error) return authMsg(res.error);
-          if (!res.data.session)
-            return 'Setup needed: in Supabase, turn off "Confirm email" (Authentication → Sign In / Providers → Email).';
-          error = null;
-        }
+        if (!member.has_pin) return `${name} doesn't have a PIN yet. Ask an admin to set one in Settings → Manage crew.`;
+        if (!/^[0-9]{4,8}$/.test(pin.trim())) return 'Your PIN is 4 to 8 digits';
+        const { error } = await supabase!.auth.signInWithPassword({ email: member.login, password: `minipev:${pin.trim()}` });
+        // Failsafe: a wrong name pick shows up as a PIN mismatch.
+        if (error?.message === 'Invalid login credentials') return `That PIN doesn't match ${name}. Check you picked your own name.`;
         return authMsg(error);
       },
       lock() {
@@ -514,13 +563,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!error) refresh();
         return authMsg(error);
       },
+      async setPin(name, pin) {
+        if (!/^[0-9]{4,8}$/.test(pin.trim())) return 'PIN must be 4 to 8 digits';
+        const { error } = await supabase!.rpc('set_crew_pin', { p_name: name, p_pin: pin.trim() });
+        if (!error) refresh();
+        return authMsg(error);
+      },
       async removeCrew(name) {
         const { error } = await supabase!.from('crew').delete().eq('name', name);
         if (!error) refresh();
         return authMsg(error);
       },
     };
-  }, [ready, online, session, crewLoaded, data, crew, crewName, sync, meRow, crewList, crewNames, loadCrewNames, run, refresh]);
+  }, [ready, online, session, crewLoaded, data, crew, crewName, sync, meRow, crewList, crewNames, loadCrewNames, refreshPerson, run, refresh]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

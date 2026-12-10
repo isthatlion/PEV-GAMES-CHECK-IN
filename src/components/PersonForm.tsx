@@ -13,6 +13,12 @@ type Props = {
   onCancel: () => void;
 };
 
+/** The fields this form edits. Everything else on a person is changed by its own screen. */
+const FORM_FIELDS = [
+  'role', 'firstName', 'lastName', 'phone', 'email', 'isMinor', 'guardianName', 'guardianPhone',
+  'emergencyName', 'emergencyPhone', 'bib', 'deviceType', 'deviceDesc', 'notes',
+] as const satisfies readonly (keyof PersonFields)[];
+
 export function PersonForm({ existing, onSaved, onCancel }: Props) {
   const store = useStore();
   const [f, setF] = useState<PersonFields>(() => {
@@ -48,7 +54,11 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
     }
     setErr('');
     if (existing) {
-      store.update(existing.id, clean, 'Edited details');
+      // Send ONLY the form fields this person actually changed. Never send waiver, check-in or
+      // inspections from here: this phone's copy may be out of date and would undo other crew's work.
+      const changes: Partial<PersonFields> = {};
+      for (const k of FORM_FIELDS) if (clean[k] !== existing[k]) (changes as Record<string, unknown>)[k] = clean[k];
+      if (Object.keys(changes).length) store.update(existing.id, changes, 'Edited details');
       onSaved(existing.id);
     } else {
       onSaved(store.add(clean).id);

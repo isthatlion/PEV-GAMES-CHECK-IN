@@ -10,6 +10,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { LockScreen } from '@/components/LockScreen';
+import { SyncBanner } from '@/components/SyncStatus';
 import { Loading, ToastHost } from '@/components/ui';
 import { StoreProvider, useStore } from '@/lib/store';
 import { colors, navHeader } from '@/lib/theme';
@@ -37,6 +38,7 @@ function Gate() {
   if (!crew) return <LockScreen />;
   return (
     <View style={{ flex: 1 }}>
+      <SyncBanner />
       <Stack
         screenOptions={{
           ...navHeader,

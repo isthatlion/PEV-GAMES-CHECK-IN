@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { NotFound } from '@/components/NotFound';
 import { goBack, Button, Card, ErrorText, Field, P, Screen, toast } from '@/components/ui';
@@ -17,6 +17,11 @@ const ANSWER_STYLE: Record<Answer, { label: string; color: string }> = {
 export default function InspectScreen() {
   const { id, kind: rawKind } = useLocalSearchParams<{ id: string; kind: string }>();
   const store = useStore();
+  const { refreshPerson } = store;
+  // Load this person's latest record so we never act on stale data.
+  useEffect(() => {
+    if (id) refreshPerson(String(id));
+  }, [id, refreshPerson]);
   const p = store.get(id);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [notes, setNotes] = useState('');

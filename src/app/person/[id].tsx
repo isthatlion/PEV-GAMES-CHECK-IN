@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { NotFound } from '@/components/NotFound';
 import { SignatureView } from '@/components/SignaturePad';
@@ -37,6 +37,11 @@ function Tel({ n }: { n?: string }) {
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const store = useStore();
+  const { refreshPerson } = store;
+  // Load this person's latest record so we never act on stale data.
+  useEffect(() => {
+    if (id) refreshPerson(String(id));
+  }, [id, refreshPerson]);
   const p = store.get(id);
   if (!p) return <NotFound />;
 

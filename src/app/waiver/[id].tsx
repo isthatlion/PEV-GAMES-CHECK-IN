@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NotFound } from '@/components/NotFound';
 import { SignaturePad, type SignaturePadHandle } from '@/components/SignaturePad';
@@ -12,6 +12,11 @@ import { colors, font } from '@/lib/theme';
 export default function WaiverScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const store = useStore();
+  const { refreshPerson } = store;
+  // Load this person's latest record so we never act on stale data.
+  useEffect(() => {
+    if (id) refreshPerson(String(id));
+  }, [id, refreshPerson]);
   const p = store.get(id);
   const pad = useRef<SignaturePadHandle>(null);
   const [signer, setSigner] = useState(() => (p ? (p.isMinor ? p.guardianName : fullName(p)) : ''));
