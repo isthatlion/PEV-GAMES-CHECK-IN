@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { NotFound } from '@/components/NotFound';
-import { goBack, Button, Card, ErrorText, Field, P, Screen, toast } from '@/components/ui';
+import { confirmAsync, goBack, Button, Card, ErrorText, Field, P, Screen, toast } from '@/components/ui';
 import { checklistFor, fullName, inspTitle } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import { colors, font } from '@/lib/theme';
@@ -46,6 +46,17 @@ export default function InspectScreen() {
   const failedBefore = new Set(prev ? Object.entries(prev.items ?? {}).filter(([, v]) => v === 'fail').map(([k]) => k) : []);
   const recheck = list.filter((i) => failedBefore.has(i.id) || !(prev?.items ?? {})[i.id]).length;
 
+  const left = list.filter((i) => !answers[i.id]);
+  // Sets every unanswered item to Pass. Answers already given (including Fail) are left alone.
+  const passRemaining = async () => {
+    const ok = await confirmAsync(
+      `Pass the ${left.length} remaining item${left.length > 1 ? 's' : ''}?`,
+      'Only do this if you have physically checked each one. Your name goes on this inspection.',
+      'Pass them'
+    );
+    if (ok) setAnswers((cur) => ({ ...cur, ...Object.fromEntries(left.map((i) => [i.id, 'pass' as Answer])) }));
+  };
+
   const submit = () => {
     const result = fails ? 'fail' : 'pass';
     if (result === 'fail' && !notes.trim()) return setErr('Add a note on what failed so the racer knows what to fix.');
@@ -77,6 +88,13 @@ export default function InspectScreen() {
           </P>
           {prev.notes ? <P small muted>Last note: “{prev.notes}”</P> : null}
         </Card>
+      ) : null}
+      {left.length ? (
+        <Button
+          title={left.length === list.length ? `Pass all ${left.length} items` : `Pass all remaining (${left.length})`}
+          onPress={passRemaining}
+          style={{ marginTop: 8 }}
+        />
       ) : null}
       <Card style={{ padding: 0, overflow: 'hidden', marginTop: 8 }}>
         {list.map((item, idx) => {

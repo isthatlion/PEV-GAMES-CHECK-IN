@@ -45,11 +45,13 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
   - [ ] Spectators: waiver + check-in like volunteers, or only counted?
   - [ ] Amber for "not done yet" + red for failures, or red/green only?
 
-**Phase 4: forms**
-- [ ] #13 Star on required fields + legend.
-- [ ] #12 Device brand/model dropdown with "Other" for custom entry.
-- [ ] #15 Emergency contact: first name, last name, phone, optional second contact. Needs a decision: reverses "no phone numbers" (`collectContactInfo`).
-- [ ] #4 "Pass remaining" button on inspections (not a blind "Pass all": it's a safety check).
+**Phase 4: forms** (partly done Dec 10)
+- [x] #13 Red asterisk (*) on required fields + "* Required" note at the top of the form.
+- [x] #4 "Pass all remaining" button on inspections: asks first, fills only unanswered items, never overrides a Fail.
+- [x] #12 Device model dropdown with "Other (type it in)". Admins fill the lists in Settings → Device models (one model per line, per race class); a class with no list shows a plain text box.
+  - [ ] **You:** run `supabase/05-device-models.sql` in Supabase → SQL Editor (until then Settings shows a reminder and the form uses the text box).
+  - [ ] **Team:** compile the model lists, then an admin enters them in Settings → Device models.
+- [ ] #15 Emergency contact: ⏸ ON HOLD for team discussion (first/last name, phone, optional second contact; reverses "no phone numbers" / `collectContactInfo`).
 
 **Phase 5: features**
 - [ ] #18 Area owners (waiver, check-in, device, gear) picked from the crew list; filter Needs attention by owner.
@@ -69,6 +71,6 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 ## Good to know
 
 - Sign-in: name + PIN. Only admins can create logins (by setting a PIN). A new PIN signs that person out everywhere.
-- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first). Then turn off "Confirm email" (Authentication → Sign In / Providers → Email).
+- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first), then `05-device-models.sql`. Then turn off "Confirm email" (Authentication → Sign In / Providers → Email).
 - Settings live in `.env.local`, which is not in git; see `.env.example`. Without it, the app runs in device-only mode with the passcode from `config.ts`.
 - To run locally: `npx expo start --port 8082`, then scan the QR code with Expo Go, or open http://localhost:8082.

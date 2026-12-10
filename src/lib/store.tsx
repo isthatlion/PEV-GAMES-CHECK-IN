@@ -15,7 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { CONFIG } from './config';
 import { supabase } from './supabase';
-import type { EventData, LogEntry, Person, PersonFields } from './types';
+import type { DeviceModels, EventData, LogEntry, Person, PersonFields } from './types';
 
 /* ---------- Types ---------- */
 export type CrewMember = { name: string; login: string; isAdmin: boolean; hasPin: boolean; addedAt?: string };
@@ -29,6 +29,7 @@ type Op =
   | { kind: 'deletePerson'; id: string }
   | { kind: 'addActivity'; row: ActivityRow }
   | { kind: 'eventName'; name: string }
+  | { kind: 'deviceModels'; models: DeviceModels }
   | { kind: 'deleteAll' };
 
 type ActivityRow = { id: string; person_id: string; at: string; by: string; action: string };
@@ -59,6 +60,10 @@ type StoreValue = {
   remove: (id: string) => void;
   addMany: (list: (PersonFields & Partial<Person>)[]) => void;
   setEventName: (name: string) => void;
+  /** Admins: save the device model lists. */
+  setDeviceModels: (models: DeviceModels) => void;
+  /** False until the database has the device_models column (supabase/05-device-models.sql). */
+  deviceModelsReady: boolean;
   replaceAll: (json: string) => void;
   clear: () => void;
   // Crew list (online, admins)
@@ -145,6 +150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [localCrew, setLocalCrew] = useState<{ name: string } | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [crewList, setCrewList] = useState<CrewMember[]>([]);
+  const [deviceModelsReady, setDeviceModelsReady] = useState(!online);
   const [crewLoaded, setCrewLoaded] = useState(false);
   const [crewNames, setCrewNames] = useState<CrewName[]>([]);
   const [sync, setSync] = useState<Sync>({ mode: online ? 'online' : 'local', connected: false, pending: 0, error: '' });
@@ -215,6 +221,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         };
       case 'eventName':
         return { ...d, eventName: op.name };
+      case 'deviceModels':
+        return { ...d, deviceModels: op.models };
       case 'deleteAll':
         return { ...d, people: [] };
     }
@@ -243,6 +251,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return (await db.from('activity').upsert(op.row, { onConflict: 'id', ignoreDuplicates: true })).error;
       case 'eventName':
         return (await db.from('settings').update({ event_name: op.name }).eq('id', 1)).error;
+      case 'deviceModels':
+        return (await db.from('settings').update({ device_models: op.models }).eq('id', 1)).error;
       case 'deleteAll':
         return (await db.from('people').delete().neq('id', '')).error;
     }
@@ -297,16 +307,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!online) return;
     try {
-      const [people, activity, settings, crewRows] = await Promise.all([
+      const [people, activity, settings, models, crewRows] = await Promise.all([
         fetchAll<Record<string, unknown>>('people', 'created_at'),
         fetchAll<ActivityRow>('activity', 'at'),
         supabase!.from('settings').select('event_name').eq('id', 1).maybeSingle(),
+        // Separate query: older databases don't have this column yet, and that must not stop loading.
+        supabase!.from('settings').select('device_models').eq('id', 1).maybeSingle(),
         fetchAll<Record<string, unknown>>('crew', 'name'),
       ]);
       const logs = new Map<string, LogEntry[]>();
       for (const a of activity) logs.set(a.person_id, [...(logs.get(a.person_id) ?? []), toLog(a)]);
       let d: EventData = {
         eventName: (settings.data?.event_name as string) || CONFIG.defaultEventName,
+        deviceModels: models.error ? undefined : ((models.data?.device_models as DeviceModels) ?? {}),
         people: people.map((r) => fromRow(r, logs.get(r.id as string) ?? [])),
       };
       // Changes not sent yet still win on screen.
@@ -321,6 +334,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           addedAt: c.added_at as string,
         }))
       );
+      setDeviceModelsReady(!models.error);
       setCrewLoaded(true);
       setSync((s) => ({ ...s, connected: true }));
     } catch (e) {
@@ -394,7 +408,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAll(applyOp(dataRef.current, { kind: 'addActivity', row: msg.new as ActivityRow }))
       )
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings' }, (msg) =>
-        setAll({ ...dataRef.current, eventName: (msg.new as { event_name: string }).event_name })
+        setAll({
+          ...dataRef.current,
+          eventName: (msg.new as { event_name: string }).event_name,
+          ...('device_models' in msg.new ? { deviceModels: (msg.new as { device_models: DeviceModels }).device_models ?? {} } : {}),
+        })
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'crew' }, () => refresh())
       .subscribe((status) => {
@@ -539,6 +557,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setEventName(name) {
         run([{ kind: 'eventName', name }]);
       },
+      setDeviceModels(models) {
+        run([{ kind: 'deviceModels', models }]);
+      },
+      deviceModelsReady,
       replaceAll(json) {
         const d = JSON.parse(json) as EventData;
         if (!d || !Array.isArray(d.people)) throw new Error('Not a Mini PEV Check backup file');
@@ -575,7 +597,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return authMsg(error);
       },
     };
-  }, [ready, online, session, crewLoaded, data, crew, crewName, sync, meRow, crewList, crewNames, loadCrewNames, refreshPerson, run, refresh]);
+  }, [ready, online, session, crewLoaded, data, crew, crewName, sync, meRow, crewList, crewNames, loadCrewNames, refreshPerson, run, refresh, deviceModelsReady]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

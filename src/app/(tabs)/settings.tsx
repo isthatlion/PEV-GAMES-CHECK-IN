@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
 import { B, Button, Card, ErrorText, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
+import { CONFIG } from '@/lib/config';
 import { colors } from '@/lib/theme';
 import { exportTable, sampleData } from '@/lib/logic';
 import { buildXlsx } from '@/lib/xlsx';
@@ -119,12 +120,71 @@ export default function Settings() {
         </Row>
       </Card>
 
+      {store.isAdmin || !online ? <DeviceModelsCard /> : null}
       {store.isAdmin ? <AdminTools /> : null}
     </Screen>
   );
 }
 
 type Danger = { word: 'ERASE' | 'RESTORE'; text?: string } | null;
+
+/** Admins keep the model lists that the register form offers in its dropdown, one list per race class. */
+function DeviceModelsCard() {
+  const store = useStore();
+  const saved = store.data.deviceModels ?? {};
+  const [text, setText] = useState<Record<string, string>>(() =>
+    Object.fromEntries(CONFIG.deviceTypes.map((t) => [t, (saved[t] ?? []).join('\n')]))
+  );
+  const [open, setOpen] = useState(false);
+  const parse = (v: string) => [...new Set(v.split('\n').map((l) => l.trim()).filter(Boolean))];
+  const total = CONFIG.deviceTypes.reduce((n, t) => n + (saved[t]?.length ?? 0), 0);
+
+  return (
+    <Card>
+      <H3>Device models</H3>
+      <P small muted>
+        The models crew can pick from when registering a racer, one list per race class. &ldquo;Other&rdquo; is always
+        offered too. If a class has no models, the form shows a plain text box.
+      </P>
+      {!store.deviceModelsReady ? (
+        <ErrorText>
+          The database needs one update first: run supabase/05-device-models.sql in Supabase → SQL Editor, then reload.
+        </ErrorText>
+      ) : !open ? (
+        <Row style={{ marginTop: 8 }}>
+          <Button title={total ? `Edit lists (${total} models)` : 'Add models'} onPress={() => setOpen(true)} />
+        </Row>
+      ) : (
+        <>
+          {CONFIG.deviceTypes.map((t) => (
+            <Field
+              key={t}
+              label={`${t} — one model per line`}
+              value={text[t]}
+              onChangeText={(v) => setText((cur) => ({ ...cur, [t]: v }))}
+              multiline
+              placeholder={t === 'Onewheel' ? 'Onewheel GT\nOnewheel Pint X' : t === 'EUC' ? 'Begode Master\nInMotion V13' : 'Evolve Hadean\nBackfire G5'}
+            />
+          ))}
+          <Row>
+            <Button title="Cancel" onPress={() => setOpen(false)} />
+            <Button
+              title="Save lists"
+              variant="primary"
+              onPress={() => {
+                const models = Object.fromEntries(CONFIG.deviceTypes.map((t) => [t, parse(text[t] ?? '')]));
+                store.setDeviceModels(models);
+                setText(Object.fromEntries(CONFIG.deviceTypes.map((t) => [t, models[t].join('\n')])));
+                setOpen(false);
+                toast('Device models saved');
+              }}
+            />
+          </Row>
+        </>
+      )}
+    </Card>
+  );
+}
 
 /** Admin-only tools that change everyone's data. Each needs the confirm word typed out. */
 function AdminTools() {

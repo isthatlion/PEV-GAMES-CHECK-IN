@@ -181,12 +181,13 @@ export function Field({
   invalid,
   half,
   style,
+  required,
   ...props
-}: TextInputProps & { label: string; invalid?: boolean; half?: boolean; style?: StyleProp<ViewStyle> }) {
+}: TextInputProps & { label: string; invalid?: boolean; half?: boolean; required?: boolean; style?: StyleProp<ViewStyle> }) {
   // `half`: sits side by side with another field on wide screens, stacks on phones.
   return (
     <View style={[{ marginBottom: 12 }, half && { flexGrow: 1, flexBasis: 240 }, style]}>
-      <Text style={s.label}>{label}</Text>
+      <Label required={required}>{label}</Label>
       <TextInput
         placeholderTextColor={colors.placeholder}
         selectionColor={colors.brandBright}
@@ -194,6 +195,71 @@ export function Field({
         {...props}
         style={[s.input, props.multiline && { minHeight: 70, textAlignVertical: 'top' }, invalid && s.inputInvalid]}
       />
+    </View>
+  );
+}
+
+/** A field label. `required` adds a red asterisk (explained by <RequiredNote />). */
+export function Label({ children, required }: { children: ReactNode; required?: boolean }) {
+  return (
+    <Text style={s.label}>
+      {children}
+      {required ? <Text style={{ color: colors.brandBright }}> *</Text> : null}
+    </Text>
+  );
+}
+
+export const RequiredNote = () => (
+  <Text style={{ color: colors.muted, fontFamily: font.body, fontSize: 13, marginBottom: 10 }}>
+    <Text style={{ color: colors.brandBright, fontFamily: font.bold }}>*</Text> Required
+  </Text>
+);
+
+/** A dropdown: tap to open a list, tap an option to pick it. */
+export function Select({
+  value,
+  options,
+  onChange,
+  placeholder = 'Choose…',
+  invalid,
+}: {
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+  placeholder?: string;
+  invalid?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={[s.select, open && { borderColor: colors.brandBright }, invalid && s.inputInvalid]}
+      >
+        <Text style={[s.selectText, !value && { color: colors.placeholder }]} numberOfLines={1}>
+          {value || placeholder}
+        </Text>
+        <Text style={{ color: colors.muted, fontSize: 14 }}>{open ? '▲' : '▼'}</Text>
+      </Pressable>
+      {open ? (
+        <ScrollView style={s.selectList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {options.map((o) => (
+            <Pressable
+              key={o}
+              accessibilityRole="menuitem"
+              onPress={() => {
+                onChange(o);
+                setOpen(false);
+              }}
+              style={({ pressed }) => [s.option, (pressed || o === value) && { backgroundColor: colors.field }]}
+            >
+              <Text style={[s.selectText, o === value && { color: colors.brandBright }]}>{o}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
     </View>
   );
 }
@@ -348,6 +414,21 @@ const s = StyleSheet.create({
     borderRadius: radius,
     overflow: 'hidden',
   },
+  select: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    borderRadius: 2,
+    backgroundColor: colors.field,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  selectText: { color: colors.ink, fontFamily: font.medium, fontSize: 16, flexShrink: 1 },
+  selectList: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.line, backgroundColor: colors.card, maxHeight: 260 },
+  option: { paddingHorizontal: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
   label: { fontFamily: font.display, fontSize: 16, letterSpacing: 1.5, color: colors.muted, marginBottom: 6 },
   input: {
     borderWidth: 1,

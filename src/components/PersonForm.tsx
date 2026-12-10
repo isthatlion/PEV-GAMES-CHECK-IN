@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { CONFIG } from '@/lib/config';
-import { colors, font } from '@/lib/theme';
+import { colors } from '@/lib/theme';
 import { blankPerson } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import type { Person, PersonFields, Role } from '@/lib/types';
-import { Button, Card, Checkbox, ErrorText, Field, H3, P, Segmented } from './ui';
+import { Button, Card, Checkbox, ErrorText, Field, H3, Label, P, RequiredNote, Segmented, Select } from './ui';
+
+const OTHER = 'Other (type it in)';
 
 type Props = {
   existing?: Person;
@@ -30,6 +32,9 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
   const [err, setErr] = useState('');
 
   const racer = f.role === 'racer';
+  // Device model dropdown: the lists admins keep in Settings → Device models, plus "Other".
+  const models = store.data.deviceModels?.[f.deviceType] ?? [];
+  const [other, setOther] = useState(() => !!f.deviceDesc && !models.includes(f.deviceDesc));
   const set = (k: keyof PersonFields) => (v: string) => setF((cur) => ({ ...cur, [k]: v }));
   const bad = (k: string) => invalid.has(k);
 
@@ -82,9 +87,10 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
         value={f.role}
         onChange={(role) => setF((cur) => ({ ...cur, role }))}
       />
+      <RequiredNote />
       <View style={row}>
-        <Field half label="First name" value={f.firstName} onChangeText={set('firstName')} invalid={bad('firstName')} autoCapitalize="words" />
-        <Field half label="Last name" value={f.lastName} onChangeText={set('lastName')} invalid={bad('lastName')} autoCapitalize="words" />
+        <Field half required label="First name" value={f.firstName} onChangeText={set('firstName')} invalid={bad('firstName')} autoCapitalize="words" />
+        <Field half required label="Last name" value={f.lastName} onChangeText={set('lastName')} invalid={bad('lastName')} autoCapitalize="words" />
       </View>
       {CONFIG.collectContactInfo ? (
         <View style={row}>
@@ -100,7 +106,7 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
       />
       {f.isMinor ? (
         <View style={row}>
-          <Field half label="Parent / guardian name" value={f.guardianName} onChangeText={set('guardianName')} invalid={bad('guardianName')} autoCapitalize="words" />
+          <Field half required label="Parent / guardian name" value={f.guardianName} onChangeText={set('guardianName')} invalid={bad('guardianName')} autoCapitalize="words" />
           {CONFIG.collectContactInfo ? (
             <Field half label="Parent / guardian phone" value={f.guardianPhone} onChangeText={set('guardianPhone')} keyboardType="phone-pad" />
           ) : null}
@@ -109,9 +115,9 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
 
       <H3>Emergency contact{racer ? '' : ' (optional)'}</H3>
       <View style={row}>
-        <Field half label="Name" value={f.emergencyName} onChangeText={set('emergencyName')} invalid={bad('emergencyName')} autoCapitalize="words" />
+        <Field half required={racer} label="Name" value={f.emergencyName} onChangeText={set('emergencyName')} invalid={bad('emergencyName')} autoCapitalize="words" />
         {CONFIG.collectContactInfo ? (
-          <Field half label="Phone" value={f.emergencyPhone} onChangeText={set('emergencyPhone')} invalid={bad('emergencyPhone')} keyboardType="phone-pad" />
+          <Field half required={racer} label="Phone" value={f.emergencyPhone} onChangeText={set('emergencyPhone')} invalid={bad('emergencyPhone')} keyboardType="phone-pad" />
         ) : null}
       </View>
 
@@ -119,6 +125,7 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
         <>
           <H3>Race info</H3>
           <Field
+            required
             label="Bib / race number"
             value={f.bib}
             onChangeText={(t) => set('bib')(t.replace(/[^0-9]/g, '').slice(0, 5))}
@@ -127,12 +134,15 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
             inputMode="numeric"
             maxLength={5}
           />
-          <Text style={{ fontFamily: font.display, fontSize: 16, letterSpacing: 1.5, color: colors.muted, marginBottom: 6 }}>RACE CLASS</Text>
+          <Label required>Race class</Label>
           <View style={bad('deviceType') ? { borderWidth: 1, borderColor: colors.bad, borderRadius: 2, padding: 4, marginBottom: 8 } : undefined}>
             <Segmented
               options={CONFIG.deviceTypes.map((t) => ({ value: t, label: t }))}
               value={f.deviceType}
-              onChange={set('deviceType')}
+              onChange={(t) => {
+                // A model picked from the old class's list doesn't belong to the new class.
+                setF((cur) => ({ ...cur, deviceType: t, deviceDesc: models.includes(cur.deviceDesc) ? '' : cur.deviceDesc }));
+              }}
             />
           </View>
           {CONFIG.classRules[f.deviceType] ? (
@@ -140,7 +150,25 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
               {CONFIG.classRules[f.deviceType]}
             </P>
           ) : null}
-          <Field label="Make / model / size" value={f.deviceDesc} onChangeText={set('deviceDesc')} placeholder="e.g. Onewheel GT · Begode Mten5 11″ · 33″ deck" />
+          {models.length ? (
+            <>
+              <Label>Make / model</Label>
+              <Select
+                value={other ? OTHER : models.includes(f.deviceDesc) ? f.deviceDesc : ''}
+                options={[...models, OTHER]}
+                placeholder="Pick the model…"
+                onChange={(v) => {
+                  setOther(v === OTHER);
+                  setF((cur) => ({ ...cur, deviceDesc: v === OTHER ? (models.includes(cur.deviceDesc) ? '' : cur.deviceDesc) : v }));
+                }}
+              />
+              {other ? (
+                <Field label="Other — type the make / model / size" value={f.deviceDesc} onChangeText={set('deviceDesc')} autoFocus />
+              ) : null}
+            </>
+          ) : (
+            <Field label="Make / model / size" value={f.deviceDesc} onChangeText={set('deviceDesc')} placeholder="e.g. Onewheel GT · Begode Mten5 11″ · 33″ deck" />
+          )}
         </>
       ) : null}
 

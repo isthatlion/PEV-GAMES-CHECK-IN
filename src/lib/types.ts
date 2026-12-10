@@ -54,4 +54,6 @@ export type Person = {
 
 export type PersonFields = Omit<Person, 'id' | 'createdAt' | 'log'>;
 
-export type EventData = { eventName: string; people: Person[] };
+/** Device models offered in the register form's dropdown, per race class (e.g. { Onewheel: ['GT', 'Pint X'] }). */
+export type DeviceModels = Record<string, string[]>;
+export type EventData = { eventName: string; people: Person[]; deviceModels?: DeviceModels };
