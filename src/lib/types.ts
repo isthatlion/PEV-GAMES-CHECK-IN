@@ -1,0 +1,57 @@
+export type Role = 'racer' | 'volunteer' | 'staff' | 'spectator';
+export type Answer = 'pass' | 'fail' | 'na';
+export type InspectionKind = 'device' | 'gear';
+
+/** A signature is stored as SVG path data (small, works on phone and web). */
+export type Signature = { width: number; height: number; paths: string[] };
+
+export type Waiver =
+  | { type: 'paper'; signedAt: string; recordedBy: string; signerName: string; version: string }
+  | {
+      type: 'digital';
+      signedAt: string;
+      signerName: string;
+      signerIsGuardian: boolean;
+      signature: Signature;
+      version: string;
+      witnessedBy: string;
+    };
+
+export type Inspection = {
+  result: 'pass' | 'fail';
+  items: Record<string, Answer>;
+  notes: string;
+  by: string;
+  at: string;
+};
+
+export type LogEntry = { at: string; by: string; action: string };
+
+export type Person = {
+  id: string;
+  createdAt: string;
+  role: Role;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  isMinor: boolean;
+  guardianName: string;
+  guardianPhone: string;
+  emergencyName: string;
+  emergencyPhone: string;
+  bib: string;
+  deviceType: string;
+  deviceDesc: string;
+  notes: string;
+  waiver?: Waiver | null;
+  checkedInAt?: string | null;
+  checkedInBy?: string | null;
+  deviceCheck?: Inspection | null;
+  gearCheck?: Inspection | null;
+  log: LogEntry[];
+};
+
+export type PersonFields = Omit<Person, 'id' | 'createdAt' | 'log'>;
+
+export type EventData = { eventName: string; people: Person[] };

@@ -2,11 +2,15 @@
  * Mini PEV Check — event configuration.
  * Edit this file to change the passcode, roles, checklists and waiver text.
  */
-const CONFIG = {
+import type { Role } from './types';
+
+export type ChecklistItem = { id: string; label: string; hint?: string; allowNA?: boolean };
+
+export const CONFIG = {
   appName: 'Mini PEV Check',
   defaultEventName: 'Mini PEV Race',
 
-  // PROTOTYPE ONLY: this passcode is visible to anyone who reads the page source.
+  // PROTOTYPE ONLY: this passcode ships inside the app, so it is not real security.
   // Real crew logins come when we add the shared online database.
   crewPasscode: 'pevcrew',
 
@@ -21,7 +25,7 @@ const CONFIG = {
     { id: 'volunteer', label: 'Volunteer', plural: 'Volunteers' },
     { id: 'staff', label: 'Staff', plural: 'Staff' },
     { id: 'spectator', label: 'Spectator', plural: 'Spectators' },
-  ],
+  ] as { id: Role; label: string; plural: string }[],
 
   deviceTypes: [
     'Electric skateboard',
@@ -41,7 +45,7 @@ const CONFIG = {
     { id: 'power', label: 'Power off', hint: 'Device powers down on command' },
     { id: 'charge', label: 'Charge level', hint: 'Enough charge to finish the race safely' },
     { id: 'lights', label: 'Lights', hint: 'Front and rear lights working (if required)', allowNA: true },
-  ],
+  ] as ChecklistItem[],
 
   gearChecklist: [
     { id: 'helmet', label: 'Helmet', hint: 'Certified, snug fit, strap buckled, no cracks' },
@@ -50,7 +54,7 @@ const CONFIG = {
     { id: 'elbows', label: 'Elbow pads' },
     { id: 'shoes', label: 'Closed-toe footwear' },
     { id: 'body', label: 'Body armour / riding jacket', allowNA: true },
-  ],
+  ] as ChecklistItem[],
 
   // PLACEHOLDER TEXT — replace with your lawyer-approved waivers before the event.
   waivers: {
@@ -74,10 +78,10 @@ I release the event organizers, staff, sponsors and venue from liability for any
 
 I am working at this event and understand that it involves fast-moving electric vehicles. I will follow the event safety plan and the directions of the event lead.`,
 
-    default: `PLACEHOLDER — REPLACE WITH YOUR OFFICIAL SPECTATOR WAIVER
+    spectator: `PLACEHOLDER — REPLACE WITH YOUR OFFICIAL SPECTATOR WAIVER
 
 I understand that this event involves fast-moving electric vehicles and that spectating carries a risk of injury. I will stay behind barriers and in designated spectator areas, and follow the instructions of event staff and volunteers.
 
 I release the event organizers, staff, volunteers, sponsors and venue from liability for any injury, loss or damage arising from my attendance, to the fullest extent permitted by law.`,
-  },
+  } as Record<Role, string>,
 };

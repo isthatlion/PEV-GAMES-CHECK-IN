@@ -1,0 +1,272 @@
+import { Stack, useLocalSearchParams } from 'expo-router';
+import type { ReactNode } from 'react';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+import { NotFound } from '@/components/NotFound';
+import { SignatureView } from '@/components/SignaturePad';
+import { Badge, Bib, Button, Card, H3, P, RoleBadge, Row, Screen, StepPills, confirmAsync, goBack, stateColors, toast } from '@/components/ui';
+import { CONFIG } from '@/lib/config';
+import { checklistFor, fmtTime, fullName, inspTitle, isCleared, stepState, steps, type StepState } from '@/lib/logic';
+import { useStore } from '@/lib/store';
+import { colors } from '@/lib/theme';
+import type { InspectionKind, Person } from '@/lib/types';
+
+const STATE_LABEL: Record<StepState, string> = { done: 'Done', todo: 'To do', fail: 'Failed' };
+
+function StepCard({ title, state, children }: { title: string; state: StepState; children: ReactNode }) {
+  const c = stateColors[state];
+  return (
+    <Card style={[s.step, { borderLeftColor: state === 'todo' ? colors.line : c.fg }]}>
+      <View style={s.stepHead}>
+        <H3>{title}</H3>
+        <Text style={[s.status, { backgroundColor: c.bg, color: c.fg }]}>{STATE_LABEL[state]}</Text>
+      </View>
+      {children}
+    </Card>
+  );
+}
+
+function Tel({ n }: { n?: string }) {
+  if (!n) return <Text style={s.dd}>—</Text>;
+  return (
+    <Text style={[s.dd, s.link]} onPress={() => Linking.openURL(`tel:${n.replace(/[^\d+]/g, '')}`)}>
+      {n}
+    </Text>
+  );
+}
+
+export default function PersonScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const store = useStore();
+  const p = store.get(id);
+  if (!p) return <NotFound />;
+
+  const name = fullName(p);
+  const cleared = isCleared(p);
+  const crew = store.crewName;
+  const blocked = CONFIG.requireWaiverBeforeCheckin && !p.waiver;
+
+  const act = {
+    checkin: () => {
+      store.update(id, { checkedInAt: new Date().toISOString(), checkedInBy: crew }, 'Checked in');
+      toast(`${name} checked in`);
+    },
+    undoCheckin: async () => {
+      if (await confirmAsync(`Undo check-in for ${name}?`, '', 'Undo'))
+        store.update(id, { checkedInAt: null, checkedInBy: null }, 'Check-in undone');
+    },
+    paperWaiver: async () => {
+      if (await confirmAsync('Paper waiver on file?', `Confirm a signed paper waiver for ${name} is on file.`, 'Confirm'))
+        store.update(
+          id,
+          { waiver: { type: 'paper', signedAt: new Date().toISOString(), recordedBy: crew, signerName: name, version: CONFIG.waiverVersion } },
+          'Paper waiver recorded'
+        );
+    },
+    voidWaiver: async () => {
+      if (await confirmAsync(`Void ${name}'s waiver?`, 'They will need to sign again.', 'Void'))
+        store.update(id, { waiver: null }, 'Waiver voided');
+    },
+    remove: async () => {
+      if (await confirmAsync(`Delete ${name}?`, "This removes all their records and can't be undone.", 'Delete')) {
+        store.remove(id);
+        toast(`${name} deleted`);
+        goBack('/people');
+      }
+    },
+  };
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: name }} />
+      <Card style={{ gap: 12 }}>
+        <View>
+          <Text style={s.name}>{name}</Text>
+          <Row style={{ marginTop: 4 }}>
+            <RoleBadge role={p.role} />
+            <Bib bib={p.bib} />
+            {p.isMinor ? <Badge label="MINOR" bg="#FEF3C7" fg="#92400E" /> : null}
+          </Row>
+        </View>
+        <View style={[s.banner, { backgroundColor: cleared ? colors.ok : colors.badBg }]}>
+          <Text style={[s.bannerText, { color: cleared ? '#fff' : colors.bad }]}>
+            {cleared ? (p.role === 'racer' ? '✓ CLEARED TO RACE' : '✓ CLEARED') : 'NOT CLEARED'}
+          </Text>
+        </View>
+        <StepPills steps={steps(p)} />
+      </Card>
+
+      <View style={s.grid}>
+        <View style={s.col}>
+          <WaiverCard p={p} onPaper={act.paperWaiver} onVoid={act.voidWaiver} />
+        </View>
+        <View style={s.col}>
+          <StepCard title="Check-in" state={p.checkedInAt ? 'done' : 'todo'}>
+            {p.checkedInAt ? (
+              <>
+                <P>Checked in by {p.checkedInBy} · {fmtTime(p.checkedInAt)}</P>
+                <Row style={{ marginTop: 8 }}>
+                  <Button title="Undo check-in" variant="ghost" small onPress={act.undoCheckin} />
+                </Row>
+              </>
+            ) : (
+              <>
+                <P muted>{blocked ? 'Waiver must be signed before check-in.' : 'Not checked in yet.'}</P>
+                <Row style={{ marginTop: 8 }}>
+                  <Button title="Check in now" variant="primary" disabled={blocked} onPress={act.checkin} />
+                </Row>
+              </>
+            )}
+          </StepCard>
+        </View>
+        {p.role === 'racer' ? (
+          <>
+            <View style={s.col}>
+              <InspectionCard p={p} kind="device" />
+            </View>
+            <View style={s.col}>
+              <InspectionCard p={p} kind="gear" />
+            </View>
+          </>
+        ) : null}
+      </View>
+
+      <Card>
+        <View style={s.stepHead}>
+          <H3>Details</H3>
+          <Button title="Edit" small href={{ pathname: '/edit/[id]', params: { id } }} />
+        </View>
+        <Info label="Phone"><Tel n={p.phone} /></Info>
+        <Info label="Email"><Text style={s.dd}>{p.email || '—'}</Text></Info>
+        <Info label="Emergency">
+          <Text style={s.dd}>{p.emergencyName || '—'} </Text>
+          <Tel n={p.emergencyPhone} />
+        </Info>
+        {p.isMinor ? (
+          <Info label="Guardian">
+            <Text style={s.dd}>{p.guardianName} </Text>
+            <Tel n={p.guardianPhone} />
+          </Info>
+        ) : null}
+        {p.notes ? <Info label="Notes"><Text style={s.dd}>{p.notes}</Text></Info> : null}
+        <Info label="Registered"><Text style={s.dd}>{fmtTime(p.createdAt)}</Text></Info>
+      </Card>
+
+      <Card>
+        <H3>Activity</H3>
+        {[...(p.log || [])].reverse().map((l, i) => (
+          <View key={i} style={s.log}>
+            <Text style={{ fontSize: 15, color: colors.ink }}>{l.action}</Text>
+            <Text style={{ fontSize: 13, color: colors.muted }}>{l.by} · {fmtTime(l.at)}</Text>
+          </View>
+        ))}
+      </Card>
+      <View style={{ alignItems: 'center', marginTop: 8 }}>
+        <Button title="Delete person" variant="danger" small onPress={act.remove} />
+      </View>
+    </Screen>
+  );
+}
+
+function Info({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={s.info}>
+      <Text style={s.dt}>{label}</Text>
+      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap' }}>{children}</View>
+    </View>
+  );
+}
+
+function WaiverCard({ p, onPaper, onVoid }: { p: Person; onPaper: () => void; onVoid: () => void }) {
+  const w = p.waiver;
+  return (
+    <StepCard title="Waiver" state={w ? 'done' : 'todo'}>
+      {!w ? (
+        <>
+          <P muted>Not signed yet.{p.isMinor ? ' Parent or guardian must sign.' : ''}</P>
+          <Row style={{ marginTop: 8 }}>
+            <Button title="Sign waiver on this device" variant="primary" href={{ pathname: '/waiver/[id]', params: { id: p.id } }} />
+            <Button title="Paper waiver on file" onPress={onPaper} />
+          </Row>
+        </>
+      ) : w.type === 'paper' ? (
+        <>
+          <P>Paper waiver on file — recorded by {w.recordedBy} · {fmtTime(w.signedAt)}</P>
+          <Row style={{ marginTop: 8 }}>
+            <Button title="Void waiver" variant="ghost" small onPress={onVoid} />
+          </Row>
+        </>
+      ) : (
+        <>
+          <P>
+            Signed by <Text style={{ fontWeight: '700' }}>{w.signerName}</Text>
+            {w.signerIsGuardian ? ' (parent/guardian)' : ''} · {fmtTime(w.signedAt)}
+          </P>
+          <P muted small>Witnessed by {w.witnessedBy} · version {w.version}</P>
+          <SignatureView signature={w.signature} />
+          <Row style={{ marginTop: 8 }}>
+            <Button title="Void waiver" variant="ghost" small onPress={onVoid} />
+          </Row>
+        </>
+      )}
+    </StepCard>
+  );
+}
+
+function InspectionCard({ p, kind }: { p: Person; kind: InspectionKind }) {
+  const c = kind === 'device' ? p.deviceCheck : p.gearCheck;
+  const failed = c ? checklistFor(kind).filter((i) => c.items?.[i.id] === 'fail') : [];
+  const href = { pathname: '/inspect/[id]' as const, params: { id: p.id, kind } };
+  return (
+    <StepCard title={inspTitle(kind)} state={stepState(c)}>
+      {kind === 'device' && (p.deviceType || p.deviceDesc) ? (
+        <P small>{[p.deviceType, p.deviceDesc].filter(Boolean).join(' — ')}</P>
+      ) : null}
+      {!c ? (
+        <>
+          <P muted>Not inspected yet.</P>
+          <Row style={{ marginTop: 8 }}>
+            <Button title="Start inspection" variant="primary" href={href} />
+          </Row>
+        </>
+      ) : (
+        <>
+          <P>
+            <Text style={{ fontWeight: '800', color: c.result === 'pass' ? colors.ok : colors.bad }}>
+              {c.result === 'pass' ? 'PASSED' : 'FAILED'}
+            </Text>{' '}
+            · {c.by} · {fmtTime(c.at)}
+          </P>
+          {failed.map((i) => (
+            <Text key={i.id} style={{ color: colors.bad, fontWeight: '600', marginLeft: 6 }}>• {i.label}</Text>
+          ))}
+          {c.notes ? <Text style={s.note}>{c.notes}</Text> : null}
+          <Row style={{ marginTop: 8 }}>
+            <Button
+              title="Re-inspect"
+              variant={c.result === 'fail' ? 'primary' : 'ghost'}
+              small={c.result !== 'fail'}
+              href={href}
+            />
+          </Row>
+        </>
+      )}
+    </StepCard>
+  );
+}
+
+const s = StyleSheet.create({
+  name: { fontSize: 26, fontWeight: '800', color: colors.ink },
+  banner: { borderRadius: 12, padding: 14, alignItems: 'center' },
+  bannerText: { fontWeight: '800', fontSize: 17, letterSpacing: 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
+  col: { flexGrow: 1, flexBasis: 340 },
+  step: { borderLeftWidth: 5 },
+  stepHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 },
+  status: { fontSize: 12, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
+  note: { backgroundColor: colors.noteBg, borderRadius: 8, padding: 8, marginTop: 6, fontSize: 14, color: colors.ink },
+  info: { flexDirection: 'row', gap: 12, paddingVertical: 6 },
+  dt: { width: 92, color: colors.muted, fontWeight: '600', fontSize: 14 },
+  dd: { fontSize: 15, color: colors.ink },
+  link: { color: colors.brandInk, textDecorationLine: 'underline' },
+  log: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+});

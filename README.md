@@ -1,42 +1,50 @@
 # Mini PEV Check
 
-Crew-only web app for running a PEV (personal electric vehicle) race event.
-Works on phones and computers in any browser.
+Crew-only app for running a PEV (personal electric vehicle) race event.
+Built with **Expo (SDK 58) + Expo Router**, so one codebase runs:
+
+- on phones in **Expo Go** (for testing now),
+- as a **website** for phones and computers (for the crew-only link on your site).
 
 ## What it does
 
-Every person at the event is registered as a **Racer, Volunteer, Staff or Spectator**, then moved through these steps:
+Every person is registered as a **Racer, Volunteer, Staff or Spectator**, then moved through:
 
 | Step | Everyone | Racers only |
 |---|---|---|
-| Waiver signed (on-screen signature, or "paper waiver on file") | ✓ | |
+| Waiver signed (finger signature on the device, or "paper waiver on file") | ✓ | |
 | Checked in (blocked until the waiver is done) | ✓ | |
 | Device inspection (brakes, battery, wheels…) | | ✓ |
 | Gear inspection (helmet, pads, gloves…) | | ✓ |
 
 When every step is green the person shows **CLEARED** (racers: **CLEARED TO RACE**).
+Minors need a parent/guardian signature. Every action records which crew member did it and when.
 
-- **Dashboard** — totals, a per-group table, and a "Needs attention" list (failed inspections, racers waiting to be inspected).
-- **People** — search by name, bib #, phone or device; filter by group or status.
-- **Minors** — a parent or guardian signs the waiver.
-- **Activity log** — every action records which crew member did it and when.
-- **Settings** — event name, export a spreadsheet (CSV), backup/restore, sample data.
+## Test on your phone with Expo Go
+
+1. Install **Expo Go** from the App Store / Play Store.
+2. On the Mac, in this folder: `npx expo start --port 8082`
+   (8081 is used by Parish Finder when it's running.)
+3. Phone on the **same Wi-Fi** as the Mac → scan the QR code (iPhone: Camera app; Android: Expo Go).
+4. Crew passcode: see `src/lib/config.ts`.
+
+Web version while developing: open http://localhost:8082
 
 ## Changing things
 
-Open `js/config.js` to change the crew passcode, roles, device types, the inspection checklists and the **waiver text** (the current text is placeholder — replace it with your lawyer-approved waivers).
+`src/lib/config.ts` — passcode, roles, device types, inspection checklists and the **waiver text**
+(currently placeholder — replace with your lawyer-approved waivers).
 
-## Running it
+## Code map
 
-It's plain HTML/CSS/JavaScript with no build step. Open `index.html` in a browser, or upload the whole folder to your website.
+- `src/app/` — screens (Expo Router: each file is a screen)
+  - `(tabs)/` — Dashboard, People, Register, Settings
+  - `person/[id]`, `edit/[id]`, `waiver/[id]`, `inspect/[id]?kind=device|gear`
+- `src/components/` — shared UI, signature pad, person form
+- `src/lib/` — config, data types, rules (`logic.ts`), storage (`store.tsx`)
 
-## Putting it on your website (crew-only link)
+## ⚠️ Prototype limits
 
-Upload the folder to a hard-to-guess path on your site, for example
-`https://yoursite.com/crew-7f3k/`. The page tells search engines not to index it.
-
-## ⚠️ Current prototype limits
-
-1. **Data is saved on each device only.** Two crew phones do not see each other's check-ins yet. Next step: a shared online database so all crew devices sync live.
-2. **The passcode is not real security** — it can be read from the page source. Real crew logins come with the online database.
-3. Use **Settings → Download backup** regularly while testing.
+1. **Data is saved on each device only.** Crew phones don't see each other's records yet — next step is a shared online database with live sync.
+2. **The passcode is not real security** — it ships inside the app. Real crew logins come with the database.
+3. Use **Settings → Download backup** while testing.

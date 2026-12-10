@@ -1,0 +1,126 @@
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { NotFound } from '@/components/NotFound';
+import { goBack, Button, Card, ErrorText, Field, P, Screen, toast } from '@/components/ui';
+import { checklistFor, fullName, inspTitle } from '@/lib/logic';
+import { useStore } from '@/lib/store';
+import { colors } from '@/lib/theme';
+import type { Answer, InspectionKind } from '@/lib/types';
+
+const ANSWER_STYLE: Record<Answer, { label: string; color: string }> = {
+  pass: { label: 'Pass', color: colors.ok },
+  fail: { label: 'Fail', color: colors.bad },
+  na: { label: 'N/A', color: '#6B7280' },
+};
+
+export default function InspectScreen() {
+  const { id, kind: rawKind } = useLocalSearchParams<{ id: string; kind: string }>();
+  const store = useStore();
+  const p = store.get(id);
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [notes, setNotes] = useState('');
+  const [err, setErr] = useState('');
+  const kind: InspectionKind | null = rawKind === 'device' || rawKind === 'gear' ? rawKind : null;
+  if (!p || !kind) return <NotFound />;
+
+  const list = checklistFor(kind);
+  const done = Object.keys(answers).length;
+  const fails = Object.values(answers).filter((v) => v === 'fail').length;
+  const complete = done === list.length;
+  const device = kind === 'device' ? [p.deviceType, p.deviceDesc].filter(Boolean).join(' — ') : '';
+
+  const submit = () => {
+    const result = fails ? 'fail' : 'pass';
+    if (result === 'fail' && !notes.trim()) return setErr('Add a note on what failed so the racer knows what to fix.');
+    store.update(
+      id,
+      {
+        [`${kind}Check`]: { result, items: answers, notes: notes.trim(), by: store.crewName, at: new Date().toISOString() },
+      },
+      `${inspTitle(kind)}: ${result.toUpperCase()}`
+    );
+    toast(`${inspTitle(kind)} ${result === 'pass' ? 'passed' : 'failed'}`);
+    goBack({ pathname: '/person/[id]', params: { id } });
+  };
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: inspTitle(kind) }} />
+      <P muted>
+        {fullName(p)}
+        {p.bib ? ` · #${p.bib}` : ''}
+        {device ? ` · ${device}` : ''}
+      </P>
+      <Card style={{ padding: 0, overflow: 'hidden', marginTop: 8 }}>
+        {list.map((item, idx) => {
+          const a = answers[item.id];
+          const opts: Answer[] = item.allowNA ? ['pass', 'fail', 'na'] : ['pass', 'fail'];
+          return (
+            <View
+              key={item.id}
+              style={[s.item, idx > 0 && s.divider, a === 'fail' && { backgroundColor: '#FFF5F5' }]}
+            >
+              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>
+                <Text style={s.label}>{item.label}</Text>
+                {item.hint ? <Text style={s.hint}>{item.hint}</Text> : null}
+              </View>
+              <View style={s.btns}>
+                {opts.map((o) => {
+                  const on = a === o;
+                  const st = ANSWER_STYLE[o];
+                  return (
+                    <Pressable
+                      key={o}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`${item.label}: ${st.label}`}
+                      onPress={() => setAnswers((cur) => ({ ...cur, [item.id]: o }))}
+                      style={[s.ck, on && { backgroundColor: st.color, borderColor: st.color }]}
+                    >
+                      <Text style={[s.ckText, on && { color: '#fff' }]}>{st.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })}
+      </Card>
+      <Card>
+        <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="What failed and what needs fixing…" />
+        <Text style={{ fontSize: 15, marginVertical: 6, color: !complete ? colors.muted : fails ? colors.bad : colors.ok, fontWeight: complete ? '800' : '400' }}>
+          {!complete
+            ? `${done} of ${list.length} items checked`
+            : fails
+              ? `Result: FAIL — ${fails} item${fails > 1 ? 's' : ''} failed`
+              : 'Result: PASS'}
+        </Text>
+        <ErrorText>{err}</ErrorText>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+          <Button title="Cancel" onPress={() => goBack({ pathname: '/person/[id]', params: { id } })} style={{ flex: 1 }} />
+          <Button title="Submit inspection" variant="primary" disabled={!complete} onPress={submit} style={{ flex: 1.4 }} />
+        </View>
+      </Card>
+    </Screen>
+  );
+}
+
+const s = StyleSheet.create({
+  item: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 14 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.line },
+  label: { fontWeight: '700', fontSize: 16, color: colors.ink },
+  hint: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  btns: { flexDirection: 'row', gap: 6, flexGrow: 1, flexBasis: 200 },
+  ck: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ckText: { fontWeight: '700', fontSize: 15, color: colors.muted },
+});

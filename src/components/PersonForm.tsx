@@ -1,0 +1,117 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { CONFIG } from '@/lib/config';
+import { blankPerson } from '@/lib/logic';
+import { useStore } from '@/lib/store';
+import type { Person, PersonFields, Role } from '@/lib/types';
+import { Button, Card, Checkbox, ErrorText, Field, H3, P, Segmented } from './ui';
+
+type Props = {
+  existing?: Person;
+  onSaved: (id: string) => void;
+  onCancel: () => void;
+};
+
+export function PersonForm({ existing, onSaved, onCancel }: Props) {
+  const store = useStore();
+  const [f, setF] = useState<PersonFields>(() => {
+    if (!existing) return blankPerson();
+    const { id, createdAt, log, ...rest } = existing;
+    return { ...blankPerson(existing.role), ...rest };
+  });
+  const [invalid, setInvalid] = useState<Set<string>>(new Set());
+  const [err, setErr] = useState('');
+
+  const racer = f.role === 'racer';
+  const set = (k: keyof PersonFields) => (v: string) => setF((cur) => ({ ...cur, [k]: v }));
+  const bad = (k: string) => invalid.has(k);
+
+  const submit = () => {
+    const required: (keyof PersonFields)[] = ['firstName', 'lastName'];
+    if (racer) required.push('emergencyName', 'emergencyPhone', 'bib', 'deviceType');
+    if (f.isMinor) required.push('guardianName');
+    const missing = required.filter((k) => !String(f[k] ?? '').trim());
+    setInvalid(new Set(missing));
+    if (missing.length) return setErr('Please fill in the highlighted fields.');
+
+    const clean = Object.fromEntries(
+      Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
+    ) as PersonFields;
+    if (!clean.isMinor) clean.guardianName = clean.guardianPhone = '';
+    if (clean.role !== 'racer') clean.bib = clean.deviceType = clean.deviceDesc = '';
+    if (clean.bib && store.data.people.some((o) => o.id !== existing?.id && o.role === 'racer' && o.bib === clean.bib)) {
+      setInvalid(new Set(['bib']));
+      return setErr(`Bib #${clean.bib} is already taken.`);
+    }
+    setErr('');
+    if (existing) {
+      store.update(existing.id, clean, 'Edited details');
+      onSaved(existing.id);
+    } else {
+      onSaved(store.add(clean).id);
+      setF(blankPerson(clean.role));
+      setInvalid(new Set());
+    }
+  };
+
+  const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, columnGap: 12 };
+
+  return (
+    <Card>
+      <Segmented<Role>
+        options={CONFIG.roles.map((r) => ({ value: r.id, label: r.label }))}
+        value={f.role}
+        onChange={(role) => setF((cur) => ({ ...cur, role }))}
+      />
+      <View style={row}>
+        <Field half label="First name" value={f.firstName} onChangeText={set('firstName')} invalid={bad('firstName')} autoCapitalize="words" />
+        <Field half label="Last name" value={f.lastName} onChangeText={set('lastName')} invalid={bad('lastName')} autoCapitalize="words" />
+      </View>
+      <View style={row}>
+        <Field half label="Phone" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
+        <Field half label="Email" value={f.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" />
+      </View>
+
+      <Checkbox
+        checked={f.isMinor}
+        onChange={(isMinor) => setF((cur) => ({ ...cur, isMinor }))}
+        label="Under 18 — a parent or guardian must sign the waiver"
+      />
+      {f.isMinor ? (
+        <View style={row}>
+          <Field half label="Parent / guardian name" value={f.guardianName} onChangeText={set('guardianName')} invalid={bad('guardianName')} autoCapitalize="words" />
+          <Field half label="Parent / guardian phone" value={f.guardianPhone} onChangeText={set('guardianPhone')} keyboardType="phone-pad" />
+        </View>
+      ) : null}
+
+      <H3>Emergency contact{racer ? '' : ' (optional)'}</H3>
+      <View style={row}>
+        <Field half label="Name" value={f.emergencyName} onChangeText={set('emergencyName')} invalid={bad('emergencyName')} autoCapitalize="words" />
+        <Field half label="Phone" value={f.emergencyPhone} onChangeText={set('emergencyPhone')} invalid={bad('emergencyPhone')} keyboardType="phone-pad" />
+      </View>
+
+      {racer ? (
+        <>
+          <H3>Race info</H3>
+          <Field label="Bib / race number" value={f.bib} onChangeText={set('bib')} invalid={bad('bib')} keyboardType="number-pad" />
+          <P small muted>Device type</P>
+          <View style={bad('deviceType') ? { borderWidth: 1, borderColor: '#DC2626', borderRadius: 12, padding: 4, marginBottom: 8 } : undefined}>
+            <Segmented
+              options={CONFIG.deviceTypes.map((t) => ({ value: t, label: t }))}
+              value={f.deviceType}
+              onChange={set('deviceType')}
+            />
+          </View>
+          <Field label="Device make / model" value={f.deviceDesc} onChangeText={set('deviceDesc')} placeholder="e.g. Onewheel GT, Evolve Hadean" />
+        </>
+      ) : null}
+
+      <Field label="Notes" value={f.notes} onChangeText={set('notes')} multiline />
+      <ErrorText>{err}</ErrorText>
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+        <Button title="Cancel" onPress={onCancel} style={{ flex: 1 }} />
+        <Button title={existing ? 'Save changes' : 'Register'} variant="primary" onPress={submit} style={{ flex: 1 }} />
+      </View>
+    </Card>
+  );
+}
