@@ -14,7 +14,8 @@ _Last updated: December 9, 2026. Event: The Mini PEV Games 2027 — Saturday, Fe
 
 ### Needed before the event
 - [ ] **Real waiver text.** `CONFIG.waivers` in `src/lib/config.ts` still has placeholder wording. Replace it with the official racer and general waivers, then bump `waiverVersion`.
-- [ ] **Put the web version online at the secret crew link** on eriderracing.ca. Still need to know what the site is hosted on (Squarespace, Wix, WordPress, Netlify, etc.). Then: `npx expo export -p web` and host the `dist/` folder there, or on its own address that the secret link points to.
+- [x] **Web version on GitHub Pages:** https://isthatlion.github.io/PEV-GAMES-CHECK-IN/ (rebuilds on every push to `main`; see `.github/workflows/deploy-web.yml`).
+- [ ] **Optional: also link it from a secret crew path** on eriderracing.ca. Still need to know what the site is hosted on (Squarespace, Wix, WordPress, Netlify, etc.). Then: `npx expo export -p web` and host the `dist/` folder there, or on its own address that the secret link points to.
 - [ ] **Add the crew** in Settings → Manage crew (names only), and decide who else should be an admin.
 - [ ] **Test live sync with two devices:** phone (Expo Go) plus computer. Register on one and check it appears on the other. Then test Airplane Mode: make changes offline, reconnect, and confirm they arrive.
 - [ ] **Erase the test data** before event day: Settings → Erase all data, admins only.
