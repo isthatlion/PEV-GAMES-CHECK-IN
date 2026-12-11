@@ -61,12 +61,18 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
   - Decide: can one person own several areas (suggested yes)? Can crew pick their own area on the day, or admins only?
 - [ ] #11 Side menu on wide screens only (cosmetic, optional; phones keep bottom tabs).
 
-**Ticket-list import + two-class racing** (built Dec 11, NOT pushed until checked in Expo Go)
+**Ticket-list import + two-class racing** (built + pushed Dec 11, c63d779)
 - [x] Settings → Import ticket list (CSV): preview first, then Import; "Past imports" with Undo (removes only that batch).
 - [x] Rules: E-Skate / EUC / Onewheel Race → racer in that class; Secondary PEV → 2nd class on the same name (other of Onewheel/E-Skate; after EUC → "confirm on the day"); Spectator → spectator; extra tickets → "Guest of …" placeholders with a note. Names in ALL CAPS / lowercase are tidied. Re-importing skips people already in the app.
 - [x] Racer can have a 2nd class: own model + own device inspection; waiver, check-in, gear and bib (one per person) shared.
-- [ ] **You:** run `supabase/06-second-class-import.sql` in Supabase before importing on the live site.
+- [x] SQL 06 run in Supabase (Dec 11).
 - [ ] Note: a renamed guest placeholder isn't recognized on re-import (would be created again); check the preview.
+
+**Idea for later: Broadcast notes** (saved Dec 11, not started)
+- Per-racer "Broadcast notes" card: hometown, board/class (auto), facts/storylines, name pronunciation, highlight best facts.
+- Broadcast tab: racers by bib, highlighted facts at a glance; live updates.
+- New "Broadcast" crew type: sees broadcast notes only, no contact info / waivers / check-in. Admin sets it in Manage crew. Needs SQL 07.
+- Decide: can broadcasters edit or only read? Optional "tell us about yourself" (hometown, fun fact) at check-in? Racers only or spectators too? (Suggested: edit, yes, racers only.)
 
 ### Decisions to make
 - [ ] How long to keep waivers and records after the event. Check with whoever writes the waiver.
