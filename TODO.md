@@ -61,6 +61,13 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
   - Decide: can one person own several areas (suggested yes)? Can crew pick their own area on the day, or admins only?
 - [ ] #11 Side menu on wide screens only (cosmetic, optional; phones keep bottom tabs).
 
+**Ticket-list import + two-class racing** (built Dec 11, NOT pushed until checked in Expo Go)
+- [x] Settings → Import ticket list (CSV): preview first, then Import; "Past imports" with Undo (removes only that batch).
+- [x] Rules: E-Skate / EUC / Onewheel Race → racer in that class; Secondary PEV → 2nd class on the same name (other of Onewheel/E-Skate; after EUC → "confirm on the day"); Spectator → spectator; extra tickets → "Guest of …" placeholders with a note. Names in ALL CAPS / lowercase are tidied. Re-importing skips people already in the app.
+- [x] Racer can have a 2nd class: own model + own device inspection; waiver, check-in, gear and bib (one per person) shared.
+- [ ] **You:** run `supabase/06-second-class-import.sql` in Supabase before importing on the live site.
+- [ ] Note: a renamed guest placeholder isn't recognized on re-import (would be created again); check the preview.
+
 ### Decisions to make
 - [ ] How long to keep waivers and records after the event. Check with whoever writes the waiver.
 - [ ] Whether to bring back phone numbers and emails later. Flip `collectContactInfo` to `true`.
@@ -73,6 +80,6 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 ## Good to know
 
 - Sign-in: name + PIN. Only admins can create logins (by setting a PIN). A new PIN signs that person out everywhere.
-- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first), then `05-device-models.sql`. Then turn off "Confirm email" (Authentication → Sign In / Providers → Email).
+- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first), then `05-device-models.sql` and `06-second-class-import.sql`. Then turn off "Confirm email" (Authentication → Sign In / Providers → Email).
 - Settings live in `.env.local`, which is not in git; see `.env.example`. Without it, the app runs in device-only mode with the passcode from `config.ts`.
 - To run locally: `npx expo start --port 8082`, then scan the QR code with Expo Go, or open http://localhost:8082.

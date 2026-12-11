@@ -25,6 +25,13 @@ export type Inspection = {
   at: string;
 };
 
+/**
+ * A racer's second race class (from a "Secondary PEV Race" ticket): its own device and device inspection.
+ * Waiver, check-in, gear check and bib are shared with the first class.
+ * deviceType '' means "not confirmed yet": crew picks it on the day.
+ */
+export type SecondClass = { deviceType: string; deviceDesc: string; deviceCheck?: Inspection | null };
+
 export type LogEntry = { at: string; by: string; action: string };
 
 export type Person = {
@@ -49,6 +56,9 @@ export type Person = {
   checkedInBy?: string | null;
   deviceCheck?: Inspection | null;
   gearCheck?: Inspection | null;
+  secondClass?: SecondClass | null;
+  /** Set on profiles created by "Import ticket list", so one import can be undone as a batch. */
+  importBatch?: string | null;
   log: LogEntry[];
 };
 

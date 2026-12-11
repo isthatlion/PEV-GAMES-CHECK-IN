@@ -5,7 +5,7 @@ import { NotFound } from '@/components/NotFound';
 import { SignatureView } from '@/components/SignaturePad';
 import { B, Badge, Bib, Button, Card, H3, P, RoleBadge, Row, Screen, StepPills, confirmAsync, goBack, stateColors, toast } from '@/components/ui';
 import { CONFIG } from '@/lib/config';
-import { checklistFor, fmtTime, fullName, inspTitle, isCleared, stepState, steps, type StepState } from '@/lib/logic';
+import { checklistFor, fmtTime, fullName, inspTitle, isCleared, secondClassChoices, stepState, steps, type StepState } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import { colors, font } from '@/lib/theme';
 import type { InspectionKind, Person } from '@/lib/types';
@@ -128,6 +128,11 @@ export default function PersonScreen() {
             <View style={s.col}>
               <InspectionCard p={p} kind="device" />
             </View>
+            {p.secondClass ? (
+              <View style={s.col}>
+                <InspectionCard p={p} kind="device" second />
+              </View>
+            ) : null}
             <View style={s.col}>
               <InspectionCard p={p} kind="gear" />
             </View>
@@ -221,16 +226,36 @@ function WaiverCard({ p, onPaper, onVoid }: { p: Person; onPaper: () => void; on
   );
 }
 
-function InspectionCard({ p, kind }: { p: Person; kind: InspectionKind }) {
-  const c = kind === 'device' ? p.deviceCheck : p.gearCheck;
+function InspectionCard({ p, kind, second }: { p: Person; kind: InspectionKind; second?: boolean }) {
+  const store = useStore();
+  const sc = second ? p.secondClass ?? null : null;
+  const c = sc ? sc.deviceCheck : kind === 'device' ? p.deviceCheck : p.gearCheck;
   const failed = c ? checklistFor(kind).filter((i) => c.items?.[i.id] === 'fail') : [];
-  const href = { pathname: '/inspect/[id]' as const, params: { id: p.id, kind } };
+  const href = { pathname: '/inspect/[id]' as const, params: second ? { id: p.id, kind, second: '1' } : { id: p.id, kind } };
+  const type = sc ? sc.deviceType : p.deviceType;
+  const desc = sc ? sc.deviceDesc : p.deviceDesc;
+  const title =
+    kind === 'device' && p.secondClass ? `${inspTitle(kind)} · ${sc ? sc.deviceType || '2nd class' : p.deviceType || '1st class'}` : inspTitle(kind);
+  // A 2nd class from a "Secondary PEV" ticket may not say which class: crew confirms it before inspecting.
+  const unconfirmed = !!sc && !sc.deviceType;
+  const confirmClass = (t: string) => {
+    const latest = store.get(p.id)?.secondClass ?? sc!;
+    store.update(p.id, { secondClass: { ...latest, deviceType: t } }, `2nd race class confirmed: ${t}`);
+    toast(`2nd class set to ${t}`);
+  };
   return (
-    <StepCard title={inspTitle(kind)} state={stepState(c)}>
-      {kind === 'device' && (p.deviceType || p.deviceDesc) ? (
-        <P small>{[p.deviceType, p.deviceDesc].filter(Boolean).join(' — ')}</P>
-      ) : null}
-      {!c ? (
+    <StepCard title={title} state={stepState(c)}>
+      {kind === 'device' && !unconfirmed && (type || desc) ? <P small>{[type, desc].filter(Boolean).join(' — ')}</P> : null}
+      {unconfirmed ? (
+        <>
+          <P>Second race class not confirmed. Ask the racer which one, then tap it:</P>
+          <Row style={{ marginTop: 8 }}>
+            {secondClassChoices(p).map((t) => (
+              <Button key={t} title={t} variant="primary" onPress={() => confirmClass(t)} />
+            ))}
+          </Row>
+        </>
+      ) : !c ? (
         <>
           <P muted>Not inspected yet.</P>
           <Row style={{ marginTop: 8 }}>

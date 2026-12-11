@@ -2,12 +2,37 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { CONFIG } from '@/lib/config';
 import { colors } from '@/lib/theme';
-import { blankPerson } from '@/lib/logic';
+import { blankPerson, secondClassChoices } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import type { Person, PersonFields, Role } from '@/lib/types';
 import { Button, Card, Checkbox, ErrorText, Field, H3, Label, P, RequiredNote, Segmented, Select } from './ui';
 
 const OTHER = 'Other (type it in)';
+
+const sameSecond = (a?: PersonFields['secondClass'], b?: PersonFields['secondClass']) =>
+  (!a && !b) || (!!a && !!b && a.deviceType === b.deviceType && a.deviceDesc === b.deviceDesc);
+
+/** Make / model: a dropdown of the admin's list for this class plus "Other", or a plain box if there's no list. */
+function ModelPicker({ models, value, onChange }: { models: string[]; value: string; onChange: (v: string) => void }) {
+  const [other, setOther] = useState(() => !!value && !models.includes(value));
+  if (!models.length)
+    return <Field label="Make / model / size" value={value} onChangeText={onChange} placeholder="e.g. Onewheel GT · Begode Mten5 11″ · 33″ deck" />;
+  return (
+    <>
+      <Label>Make / model</Label>
+      <Select
+        value={other ? OTHER : models.includes(value) ? value : ''}
+        options={[...models, OTHER]}
+        placeholder="Pick the model…"
+        onChange={(v) => {
+          setOther(v === OTHER);
+          onChange(v === OTHER ? (models.includes(value) ? '' : value) : v);
+        }}
+      />
+      {other ? <Field label="Other — type the make / model / size" value={value} onChangeText={onChange} autoFocus /> : null}
+    </>
+  );
+}
 
 type Props = {
   existing?: Person;
@@ -18,7 +43,7 @@ type Props = {
 /** The fields this form edits. Everything else on a person is changed by its own screen. */
 const FORM_FIELDS = [
   'role', 'firstName', 'lastName', 'phone', 'email', 'isMinor', 'guardianName', 'guardianPhone',
-  'emergencyName', 'emergencyPhone', 'bib', 'deviceType', 'deviceDesc', 'notes',
+  'emergencyName', 'emergencyPhone', 'bib', 'deviceType', 'deviceDesc', 'notes', 'secondClass',
 ] as const satisfies readonly (keyof PersonFields)[];
 
 export function PersonForm({ existing, onSaved, onCancel }: Props) {
@@ -32,9 +57,13 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
   const [err, setErr] = useState('');
 
   const racer = f.role === 'racer';
-  // Device model dropdown: the lists admins keep in Settings → Device models, plus "Other".
   const models = store.data.deviceModels?.[f.deviceType] ?? [];
-  const [other, setOther] = useState(() => !!f.deviceDesc && !models.includes(f.deviceDesc));
+  const sc = f.secondClass ?? null;
+  const setSecond = (changes: Partial<NonNullable<PersonFields['secondClass']>> | null) =>
+    setF((cur) => ({
+      ...cur,
+      secondClass: changes === null ? null : { deviceType: '', deviceDesc: '', ...(cur.secondClass ?? {}), ...changes },
+    }));
   const set = (k: keyof PersonFields) => (v: string) => setF((cur) => ({ ...cur, [k]: v }));
   const bad = (k: string) => invalid.has(k);
 
@@ -53,6 +82,14 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
     if (!clean.isMinor) clean.guardianName = clean.guardianPhone = '';
     if (!CONFIG.collectContactInfo) clean.phone = clean.email = clean.guardianPhone = clean.emergencyPhone = '';
     if (clean.role !== 'racer') clean.bib = clean.deviceType = clean.deviceDesc = '';
+    if (clean.role !== 'racer' && clean.secondClass) clean.secondClass = null;
+    if (clean.secondClass) {
+      if (clean.secondClass.deviceType && clean.secondClass.deviceType === clean.deviceType) {
+        setInvalid(new Set(['secondClass']));
+        return setErr('The second race class must be different from the first.');
+      }
+      clean.secondClass = { ...clean.secondClass, deviceDesc: clean.secondClass.deviceDesc.trim() };
+    }
     // Bibs are numbers only; "007" and "7" are the same bib.
     if (clean.bib && !/^[0-9]+$/.test(clean.bib)) {
       setInvalid(new Set(['bib']));
@@ -68,7 +105,15 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
       // Send ONLY the form fields this person actually changed. Never send waiver, check-in or
       // inspections from here: this phone's copy may be out of date and would undo other crew's work.
       const changes: Partial<PersonFields> = {};
-      for (const k of FORM_FIELDS) if (clean[k] !== existing[k]) (changes as Record<string, unknown>)[k] = clean[k];
+      for (const k of FORM_FIELDS)
+        if (k === 'secondClass' ? !sameSecond(clean.secondClass, existing.secondClass) : clean[k] !== existing[k])
+          (changes as Record<string, unknown>)[k] = clean[k];
+      // Keep the 2nd device's inspection from the latest copy: only class and model are edited here.
+      if (changes.secondClass) {
+        const latest = store.get(existing.id)?.secondClass;
+        const sameClass = latest?.deviceType === changes.secondClass.deviceType;
+        changes.secondClass = { ...changes.secondClass, deviceCheck: sameClass ? latest?.deviceCheck ?? null : null };
+      }
       if (Object.keys(changes).length) store.update(existing.id, changes, 'Edited details');
       onSaved(existing.id);
     } else {
@@ -150,25 +195,37 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
               {CONFIG.classRules[f.deviceType]}
             </P>
           ) : null}
-          {models.length ? (
-            <>
-              <Label>Make / model</Label>
-              <Select
-                value={other ? OTHER : models.includes(f.deviceDesc) ? f.deviceDesc : ''}
-                options={[...models, OTHER]}
-                placeholder="Pick the model…"
-                onChange={(v) => {
-                  setOther(v === OTHER);
-                  setF((cur) => ({ ...cur, deviceDesc: v === OTHER ? (models.includes(cur.deviceDesc) ? '' : cur.deviceDesc) : v }));
-                }}
-              />
-              {other ? (
-                <Field label="Other — type the make / model / size" value={f.deviceDesc} onChangeText={set('deviceDesc')} autoFocus />
-              ) : null}
-            </>
-          ) : (
-            <Field label="Make / model / size" value={f.deviceDesc} onChangeText={set('deviceDesc')} placeholder="e.g. Onewheel GT · Begode Mten5 11″ · 33″ deck" />
-          )}
+          <ModelPicker key={`m1-${f.deviceType}`} models={models} value={f.deviceDesc} onChange={set('deviceDesc')} />
+
+          <Checkbox
+            checked={!!sc}
+            onChange={(on) => setSecond(on ? {} : null)}
+            label="Also racing a second class (Secondary PEV Race ticket)"
+          />
+          {sc ? (
+            <View style={{ borderLeftWidth: 3, borderLeftColor: colors.lineStrong, paddingLeft: 12, marginBottom: 8 }}>
+              <Label>Second race class</Label>
+              <View style={bad('secondClass') ? { borderWidth: 1, borderColor: colors.bad, borderRadius: 2, padding: 4, marginBottom: 8 } : undefined}>
+                <Segmented
+                  options={secondClassChoices(f).map((t) => ({ value: t, label: t }))}
+                  value={sc.deviceType}
+                  onChange={(t) => setSecond({ deviceType: t, deviceDesc: '' })}
+                />
+              </View>
+              {!sc.deviceType ? (
+                <P small muted style={{ marginTop: -8, marginBottom: 10 }}>
+                  Not confirmed yet — pick it when the racer tells you.
+                </P>
+              ) : (
+                <ModelPicker
+                  key={`m2-${sc.deviceType}`}
+                  models={store.data.deviceModels?.[sc.deviceType] ?? []}
+                  value={sc.deviceDesc}
+                  onChange={(v) => setSecond({ deviceDesc: v })}
+                />
+              )}
+            </View>
+          ) : null}
         </>
       ) : null}
 

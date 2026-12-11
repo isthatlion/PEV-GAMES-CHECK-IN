@@ -46,6 +46,8 @@ export const CONFIG = {
 
   // The Games' race classes (eriderracing.ca/mini-pev-games → Eligible devices).
   deviceTypes: ['Onewheel', 'EUC', 'E-Skate'],
+  // Classes a "Secondary PEV Race" ticket can be used for (the ticket says "OW and E-Skate ONLY").
+  secondClassTypes: ['Onewheel', 'E-Skate'],
   classRules: {
     Onewheel: 'Any Onewheel, stock or modded. VESC builds and clones welcome.',
     EUC: 'Wheel under 16″ in diameter.',

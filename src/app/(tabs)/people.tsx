@@ -50,7 +50,7 @@ export default function People() {
       .filter(
         (p) =>
           !term ||
-          [fullName(p), p.bib, p.phone, p.email, p.deviceDesc].some((v) => String(v || '').toLowerCase().includes(term))
+          [fullName(p), p.bib, p.phone, p.email, p.deviceType, p.deviceDesc, p.secondClass?.deviceType, p.secondClass?.deviceDesc, p.notes].some((v) => String(v || '').toLowerCase().includes(term))
       )
       .sort(
         (a, b) =>

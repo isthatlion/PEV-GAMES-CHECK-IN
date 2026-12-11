@@ -15,7 +15,9 @@ const ANSWER_STYLE: Record<Answer, { label: string; color: string }> = {
 };
 
 export default function InspectScreen() {
-  const { id, kind: rawKind } = useLocalSearchParams<{ id: string; kind: string }>();
+  const { id, kind: rawKind, second: rawSecond } = useLocalSearchParams<{ id: string; kind: string; second?: string }>();
+  // second=1: the device of the racer's 2nd race class.
+  const second = rawKind === 'device' && rawSecond === '1';
   const store = useStore();
   const { refreshPerson } = store;
   // Load this person's latest record so we never act on stale data.
@@ -26,7 +28,7 @@ export default function InspectScreen() {
   const kindOk = rawKind === 'device' || rawKind === 'gear';
   // Re-inspection after a FAIL: keep what passed last time; only the failed items need checking again.
   const [prev] = useState(() => {
-    const last = kindOk ? p?.[`${rawKind as InspectionKind}Check`] : null;
+    const last = !kindOk ? null : second ? p?.secondClass?.deviceCheck : p?.[`${rawKind as InspectionKind}Check`];
     return last && last.result === 'fail' ? last : null;
   });
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => {
@@ -36,13 +38,16 @@ export default function InspectScreen() {
   const [notes, setNotes] = useState('');
   const [err, setErr] = useState('');
   const kind: InspectionKind | null = rawKind === 'device' || rawKind === 'gear' ? rawKind : null;
-  if (!p || !kind) return <NotFound />;
+  if (!p || !kind || (second && !p.secondClass)) return <NotFound />;
+  const sc = second ? p.secondClass! : null;
+  const title = sc ? `${inspTitle(kind)} · ${sc.deviceType || '2nd class'}` : inspTitle(kind);
 
   const list = checklistFor(kind);
   const done = Object.keys(answers).length;
   const fails = Object.values(answers).filter((v) => v === 'fail').length;
   const complete = done === list.length;
-  const device = kind === 'device' ? [p.deviceType, p.deviceDesc].filter(Boolean).join(' — ') : '';
+  const device =
+    kind !== 'device' ? '' : [sc ? sc.deviceType : p.deviceType, sc ? sc.deviceDesc : p.deviceDesc].filter(Boolean).join(' — ');
   const failedBefore = new Set(prev ? Object.entries(prev.items ?? {}).filter(([, v]) => v === 'fail').map(([k]) => k) : []);
   const recheck = list.filter((i) => failedBefore.has(i.id) || !(prev?.items ?? {})[i.id]).length;
 
@@ -60,20 +65,21 @@ export default function InspectScreen() {
   const submit = () => {
     const result = fails ? 'fail' : 'pass';
     if (result === 'fail' && !notes.trim()) return setErr('Add a note on what failed so the racer knows what to fix.');
-    store.update(
-      id,
-      {
-        [`${kind}Check`]: { result, items: answers, notes: notes.trim(), by: store.crewName, at: new Date().toISOString() },
-      },
-      `${inspTitle(kind)}: ${result.toUpperCase()}`
-    );
-    toast(`${inspTitle(kind)} ${result === 'pass' ? 'passed' : 'failed'}`);
+    const check = { result, items: answers, notes: notes.trim(), by: store.crewName, at: new Date().toISOString() } as const;
+    if (sc) {
+      // Keep the latest copy of the 2nd class (its model may have been edited meanwhile).
+      const latest = store.get(id)?.secondClass ?? sc;
+      store.update(id, { secondClass: { ...latest, deviceCheck: check } }, `${title}: ${result.toUpperCase()}`);
+    } else {
+      store.update(id, { [`${kind}Check`]: check }, `${title}: ${result.toUpperCase()}`);
+    }
+    toast(`${title} ${result === 'pass' ? 'passed' : 'failed'}`);
     goBack({ pathname: '/person/[id]', params: { id } });
   };
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: inspTitle(kind) }} />
+      <Stack.Screen options={{ title }} />
       <P muted>
         {fullName(p)}
         {p.bib ? ` · #${p.bib}` : ''}

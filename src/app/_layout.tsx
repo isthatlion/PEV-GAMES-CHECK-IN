@@ -53,6 +53,7 @@ function Gate() {
         <Stack.Screen name="waiver/[id]" options={{ title: 'Waiver', gestureEnabled: false }} />
         <Stack.Screen name="inspect/[id]" options={{ title: 'Inspection' }} />
         <Stack.Screen name="crew" options={{ title: 'Crew' }} />
+        <Stack.Screen name="import" options={{ title: 'Import ticket list' }} />
       </Stack>
       <ToastHost />
     </View>

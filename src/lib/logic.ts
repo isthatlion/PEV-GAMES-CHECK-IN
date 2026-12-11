@@ -25,7 +25,12 @@ export function steps(p: Person): Step[] {
     { key: 'checkin', short: 'In', label: 'Checked in', state: p.checkedInAt ? 'done' : 'todo' },
   ];
   if (p.role === 'racer') {
-    list.push({ key: 'device', short: 'Device', label: 'Device inspection', state: inspState(p.deviceCheck) });
+    const sc = p.secondClass;
+    if (sc) {
+      // Two classes: one device inspection per class.
+      list.push({ key: 'device', short: p.deviceType || 'Device', label: `Device inspection (${p.deviceType || 'class 1'})`, state: inspState(p.deviceCheck) });
+      list.push({ key: 'device2', short: sc.deviceType || '2nd class?', label: `Device inspection (${sc.deviceType || '2nd class'})`, state: inspState(sc.deviceCheck) });
+    } else list.push({ key: 'device', short: 'Device', label: 'Device inspection', state: inspState(p.deviceCheck) });
     list.push({ key: 'gear', short: 'Gear', label: 'Gear inspection', state: inspState(p.gearCheck) });
   }
   return list;
@@ -33,11 +38,26 @@ export function steps(p: Person): Step[] {
 export const isCleared = (p: Person) => steps(p).every((s) => s.state === 'done');
 export const stepState = inspState;
 
+/** Classes a racer's second class can be: the "secondary" classes, minus the one they already race. */
+export const secondClassChoices = (p: Pick<Person, 'deviceType'>) =>
+  CONFIG.secondClassTypes.filter((t) => t !== p.deviceType);
+
+/** "EUC + Onewheel" / "EUC + Onewheel or E-Skate?" */
+export function classLabel(p: Person) {
+  const sc = p.secondClass;
+  if (!sc) return p.deviceType;
+  return `${p.deviceType || '?'} + ${sc.deviceType || `${secondClassChoices(p).join(' or ')}?`}`;
+}
+
 export function attentionReason(p: Person): string | null {
-  if (p.deviceCheck?.result === 'fail') return 'Failed device inspection';
+  const sc = p.secondClass;
+  if (p.deviceCheck?.result === 'fail') return `Failed device inspection${sc ? ` (${p.deviceType})` : ''}`;
+  if (sc?.deviceCheck?.result === 'fail') return `Failed device inspection (${sc.deviceType || '2nd class'})`;
   if (p.gearCheck?.result === 'fail') return 'Failed gear inspection';
   if (p.checkedInAt && !p.waiver) return 'Checked in without a waiver';
-  if (p.role === 'racer' && p.checkedInAt && (!p.deviceCheck || !p.gearCheck)) return 'Checked in — awaiting inspection';
+  if (p.role === 'racer' && p.checkedInAt && sc && !sc.deviceType) return 'Checked in — confirm 2nd race class';
+  if (p.role === 'racer' && p.checkedInAt && (!p.deviceCheck || !p.gearCheck || (sc && !sc.deviceCheck)))
+    return 'Checked in — awaiting inspection';
   return null;
 }
 
@@ -71,6 +91,12 @@ export function exportTable(people: Person[]): { header: string[]; rows: XCell[]
     ['Device checked at', (p) => when(p.deviceCheck?.at)],
     ['Device checked by', (p) => p.deviceCheck?.by],
     ['Device check notes', (p) => p.deviceCheck?.notes],
+    ['2nd race class', (p) => (p.secondClass ? p.secondClass.deviceType || 'Not confirmed' : '')],
+    ['2nd device', (p) => p.secondClass?.deviceDesc],
+    ['2nd device check', (p) => result(p.secondClass?.deviceCheck?.result)],
+    ['2nd device checked at', (p) => when(p.secondClass?.deviceCheck?.at)],
+    ['2nd device checked by', (p) => p.secondClass?.deviceCheck?.by],
+    ['2nd device check notes', (p) => p.secondClass?.deviceCheck?.notes],
     ['Gear check', (p) => result(p.gearCheck?.result)],
     ['Gear checked at', (p) => when(p.gearCheck?.at)],
     ['Gear checked by', (p) => p.gearCheck?.by],

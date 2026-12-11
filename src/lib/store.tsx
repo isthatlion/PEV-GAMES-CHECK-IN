@@ -59,6 +59,8 @@ type StoreValue = {
   update: (id: string, changes: Partial<Person>, action?: string) => void;
   remove: (id: string) => void;
   addMany: (list: (PersonFields & Partial<Person>)[]) => void;
+  /** Deletes every profile created by one ticket-list import. Returns how many. */
+  removeBatch: (batch: string) => number;
   setEventName: (name: string) => void;
   /** Admins: save the device model lists. */
   setDeviceModels: (models: DeviceModels) => void;
@@ -107,6 +109,9 @@ const COLS: [keyof Person, string][] = [
   ['checkedInBy', 'checked_in_by'],
   ['deviceCheck', 'device_check'],
   ['gearCheck', 'gear_check'],
+  // Newer columns (supabase/06-second-class-import.sql). Only sent when a person actually has them.
+  ['secondClass', 'second_class'],
+  ['importBatch', 'import_batch'],
 ];
 function toRow(p: Partial<Person>): Record<string, unknown> {
   const row: Record<string, unknown> = {};
@@ -544,6 +549,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       remove(id) {
         run([{ kind: 'deletePerson', id }]);
+      },
+      removeBatch(batch) {
+        const ids = dataRef.current.people.filter((p) => p.importBatch === batch).map((p) => p.id);
+        run(ids.map((id) => ({ kind: 'deletePerson', id }) as Op));
+        return ids.length;
       },
       addMany(list) {
         const ops: Op[] = [];

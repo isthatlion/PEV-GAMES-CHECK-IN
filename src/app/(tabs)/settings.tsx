@@ -120,6 +120,18 @@ export default function Settings() {
         </Row>
       </Card>
 
+      {store.isAdmin || !online ? (
+        <Card>
+          <H3>Ticket list</H3>
+          <P small muted>
+            Create racer and spectator profiles from the ticketing site&rsquo;s attendee CSV. You see a preview first, and an
+            import can be undone.
+          </P>
+          <Row style={{ marginTop: 8 }}>
+            <Button title="Import ticket list (CSV)" onPress={() => router.push('/import')} />
+          </Row>
+        </Card>
+      ) : null}
       {store.isAdmin || !online ? <DeviceModelsCard /> : null}
       {store.isAdmin ? <AdminTools /> : null}
     </Screen>
