@@ -6,7 +6,10 @@ import { useStore, type CrewMember } from '@/lib/store';
 import { colors, font } from '@/lib/theme';
 
 const digits = (t: string) => t.replace(/[^0-9]/g, '').slice(0, 8);
-const okPin = (p: string) => /^[0-9]{4,8}$/.test(p);
+/** New PINs: 6–8 digits and not an obvious one (the database checks the same). */
+const EASY = ['123456', '1234567', '12345678', '654321', '7654321', '87654321', '012345', '123123', '121212'];
+const pinProblem = (p: string) =>
+  !/^[0-9]{6,8}$/.test(p) ? '6 to 8 digits' : /^(.)\1*$/.test(p) || EASY.includes(p) ? 'Too easy to guess. Pick another' : null;
 
 export default function Crew() {
   const { crewList, isAdmin, saveCrew, setPin } = useStore();
@@ -20,7 +23,8 @@ export default function Crew() {
     setErr('');
     const n = name.trim();
     if (!n) return setErr('Enter a name');
-    if (!okPin(pin)) return setErr('Give them a PIN of 4 to 8 digits');
+    const bad = pinProblem(pin);
+    if (bad) return setErr(`Give them a PIN: ${bad}`);
     if (crewList.some((c) => c.name.toLowerCase() === n.toLowerCase())) return setErr(`${n} is already on the crew`);
     setBusy(true);
     let msg = await saveCrew({ name: n, isAdmin: admin });
@@ -47,7 +51,7 @@ export default function Crew() {
             <Field half label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
             <Field
               half
-              label="PIN (4–8 digits)"
+              label="PIN (6–8 digits)"
               value={pin}
               onChangeText={(t) => setPinText(digits(t))}
               keyboardType="number-pad"
@@ -87,7 +91,8 @@ function CrewRow({ m }: { m: CrewMember }) {
   const me = m.name === crew?.name;
 
   const savePin = async () => {
-    if (!okPin(pin)) return setErr('4 to 8 digits');
+    const bad = pinProblem(pin);
+    if (bad) return setErr(bad);
     const msg = await setPin(m.name, pin);
     if (msg) return setErr(msg);
     toast(me ? 'Your PIN was changed — sign in again with the new one' : `PIN set for ${m.name}`);

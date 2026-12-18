@@ -8,12 +8,22 @@ import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { LockScreen } from '@/components/LockScreen';
 import { SyncBanner } from '@/components/SyncStatus';
 import { Loading, ToastHost } from '@/components/ui';
 import { StoreProvider, useStore } from '@/lib/store';
 import { colors, navHeader } from '@/lib/theme';
+
+/** Web: true when another website has loaded this app inside a frame (a trick used to fool people into tapping things). */
+const inFrame = (() => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+})();
 
 export default function RootLayout() {
   // If a font fails to load, carry on with the system font rather than hang.
@@ -24,6 +34,14 @@ export default function RootLayout() {
     Barlow_600SemiBold,
     Barlow_700Bold,
   });
+  if (inFrame)
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <Text style={{ color: colors.ink, textAlign: 'center' }}>
+          For safety, Mini PEV Check only works when opened directly. Open the link in its own tab.
+        </Text>
+      </View>
+    );
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="light" />

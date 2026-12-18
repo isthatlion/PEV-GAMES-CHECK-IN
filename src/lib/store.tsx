@@ -433,9 +433,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const ping = async () => {
       flush();
       try {
-        const { error } = await db.from('settings').select('id').eq('id', 1).maybeSingle();
+        const { data: row, error } = await db.from('settings').select('id').eq('id', 1).maybeSingle();
         // Any answer (even a refusal) means the database is reachable.
         setSync((s) => ({ ...s, connected: !error || !isNetworkError(error) }));
+        // The settings row always exists, so an empty answer means this sign-in no longer counts
+        // (PIN reset or removed from the crew): go back to the lock screen.
+        if (!error && !row && (await db.auth.getSession()).data.session) await db.auth.signOut({ scope: 'local' });
       } catch {
         setSync((s) => ({ ...s, connected: false }));
       }
@@ -596,7 +599,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return authMsg(error);
       },
       async setPin(name, pin) {
-        if (!/^[0-9]{4,8}$/.test(pin.trim())) return 'PIN must be 4 to 8 digits';
+        if (!/^[0-9]{6,8}$/.test(pin.trim())) return 'PIN must be 6 to 8 digits';
         const { error } = await supabase!.rpc('set_crew_pin', { p_name: name, p_pin: pin.trim() });
         if (!error) refresh();
         return authMsg(error);
