@@ -74,10 +74,12 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 - New "Broadcast" crew type: sees broadcast notes only, no contact info / waivers / check-in. Admin sets it in Manage crew. Needs SQL 07.
 - Decide: can broadcasters edit or only read? Optional "tell us about yourself" (hometown, fun fact) at check-in? Racers only or spectators too? (Suggested: edit, yes, racers only.)
 
-**Security pass (vibe-check list, Dec 18)**: built, NOT pushed until checked
+**Security pass (vibe-check list, Dec 18)**: pushed + live (222852f). Database part waits on the steps below
 - Already fine: database locked to signed-in crew with a PIN; no secret keys in code or git history; no .env/.git/source maps on the site; HTTPS forced; no injection/XSS risks found.
 - [ ] **You:** Supabase → Authentication → Sign In / Providers → turn OFF "Allow new users to sign up" (two crew have no PIN yet; someone could grab their login first).
-- [ ] **You:** run `supabase/07-security.sql`, then lower sign-in attempts in Authentication → Rate Limits.
+- [ ] **You:** run `supabase/07-security.sql` (paste the file's contents, not its name). Until then a PIN reset takes up to an hour to sign someone out.
+- [ ] **You:** Authentication → Rate Limits → lower sign-in attempts (about 10 per 5 minutes).
+- [ ] **You:** in the app, reset any 4–5 digit PIN to a new 6-digit one (signs that person out; tell them the new PIN in person).
 - [x] SQL 07: a PIN change signs that person out at once; new PINs 6–8 digits, obvious ones refused (old 4-digit PINs keep working until reset, so reset them); database writes the real signed-in name on activity, check-ins, inspections and waivers (admins exempt so restores keep names).
 - [x] App: new-PIN rule 6–8 digits; a phone whose sign-in stops counting goes back to the lock screen within 15 s.
 - [x] Website: Content-Security-Policy + Referrer-Policy added at deploy (scripts/web-security-meta.mjs); refuses to run inside another site's frame.
