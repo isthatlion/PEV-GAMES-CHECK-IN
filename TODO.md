@@ -85,7 +85,7 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 - [x] Website: Content-Security-Policy + Referrer-Policy added at deploy (scripts/web-security-meta.mjs); refuses to run inside another site's frame.
 - Left as is: 6 moderate `npm audit` items are build tools only; public crew name list is needed for the sign-in dropdown.
 
-**VIP guests** (built Dec 18, NOT pushed until checked in Expo Go)
+**VIP guests** (pushed + live Dec 18, e59230b)
 - [x] Edit details → "VIP guest" checkbox (racers + spectators) → "Bring them to" dropdown of Staff profiles (+ Other) and an optional note.
 - [x] Gold VIP banner on the profile; checking them in pops up "VIP: take X to Y"; Needs attention shows "VIP arrived — take to Y" until someone taps "Greeted" (logged with who/when; can undo).
 - [x] People list: VIP badge + "VIP" filter; search "vip" finds them. Excel export has VIP columns.
@@ -93,6 +93,13 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 - [ ] **You:** run `supabase/08-vip.sql` in Supabase before using VIP on the live site (also stamps the real "greeted by" name).
 - [ ] Later: heads-up notification to the greeter (tabled Dec 18).
 - Note: re-importing doesn't add VIP to someone already in the app; tick it in Edit details.
+
+**Crew pick their own PIN** (built Dec 18, NOT pushed)
+- [x] PIN an admin sets for someone else is TEMPORARY ("TEMPORARY PIN" badge in Crew). First sign-in shows "Pick your PIN": temporary PIN + new PIN twice; admin never knows it.
+- [x] Settings → Crew → "Change my PIN" any time (needs current PIN); signs them out elsewhere and straight back in here. Forgotten PIN: admin sets a new temporary one.
+- [x] Same rules as before: 6–8 digits, no obvious PINs.
+- [ ] **You:** run `supabase/09-own-pin.sql` AFTER `07-security.sql`. Until 09 is run nothing changes (no forced screen; "Change my PIN" says to run 09).
+- Not tested end to end: needs a real sign-in on the live database (SQL tested on a practice copy).
 
 ### Decisions to make
 - [ ] How long to keep waivers and records after the event. Check with whoever writes the waiver.
@@ -106,6 +113,6 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 ## Good to know
 
 - Sign-in: name + PIN. Only admins can create logins (by setting a PIN). A new PIN signs that person out everywhere.
-- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first), then `05-device-models.sql`, `06-second-class-import.sql`, `07-security.sql` and `08-vip.sql`. Then turn off "Confirm email" and "Allow new users to sign up" (Authentication → Sign In / Providers → Email).
+- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first), then `05-device-models.sql`, `06-second-class-import.sql`, `07-security.sql`, `08-vip.sql` and `09-own-pin.sql`. Then turn off "Confirm email" and "Allow new users to sign up" (Authentication → Sign In / Providers → Email).
 - Settings live in `.env.local`, which is not in git; see `.env.example`. Without it, the app runs in device-only mode with the passcode from `config.ts`.
 - To run locally: `npx expo start --port 8082`, then scan the QR code with Expo Go, or open http://localhost:8082.

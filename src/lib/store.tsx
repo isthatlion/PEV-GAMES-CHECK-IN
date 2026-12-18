@@ -18,9 +18,9 @@ import { supabase } from './supabase';
 import type { DeviceModels, EventData, LogEntry, Person, PersonFields } from './types';
 
 /* ---------- Types ---------- */
-export type CrewMember = { name: string; login: string; isAdmin: boolean; hasPin: boolean; addedAt?: string };
+export type CrewMember = { name: string; login: string; isAdmin: boolean; hasPin: boolean; mustChangePin: boolean; addedAt?: string };
 export type CrewName = { name: string; login: string; has_pin: boolean };
-type Me = { name: string; isAdmin: boolean } | null;
+type Me = { name: string; isAdmin: boolean; mustChangePin?: boolean } | null;
 export type Sync = { mode: 'local' | 'online'; connected: boolean; pending: number; error: string };
 
 type Op =
@@ -74,6 +74,8 @@ type StoreValue = {
   removeCrew: (name: string) => Promise<string | null>;
   /** Admins: set or reset someone's PIN (signs them out everywhere). */
   setPin: (name: string, pin: string) => Promise<string | null>;
+  /** Signed-in crew member changes their own PIN (needs the current one), then is signed back in with it. */
+  changeMyPin: (current: string, next: string) => Promise<string | null>;
 };
 
 /* ---------- Helpers ---------- */
@@ -169,7 +171,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () =>
       online
         ? session && meRow
-          ? { name: meRow.name, isAdmin: meRow.isAdmin }
+          ? { name: meRow.name, isAdmin: meRow.isAdmin, mustChangePin: meRow.mustChangePin }
           : null
         : localCrew
           ? { name: localCrew.name, isAdmin: true }
@@ -337,6 +339,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           login: c.login as string,
           isAdmin: !!c.is_admin,
           hasPin: !!c.has_pin,
+          mustChangePin: !!c.must_change_pin, // needs supabase/09-own-pin.sql; false until then
           addedAt: c.added_at as string,
         }))
       );
@@ -604,6 +607,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase!.rpc('set_crew_pin', { p_name: name, p_pin: pin.trim() });
         if (!error) refresh();
         return authMsg(error);
+      },
+      async changeMyPin(current, next) {
+        if (!/^[0-9]{4,8}$/.test(current.trim())) return 'Type your current PIN';
+        if (!/^[0-9]{6,8}$/.test(next.trim())) return 'Your new PIN must be 6 to 8 digits';
+        const login = session?.user.email;
+        if (!login) return 'Sign in again first';
+        const { error } = await supabase!.rpc('change_my_pin', { p_current: current.trim(), p_new: next.trim() });
+        if (error) {
+          if (/change_my_pin/.test(error.message)) return 'The database needs an update first: run supabase/09-own-pin.sql in Supabase.';
+          return authMsg(error);
+        }
+        // Changing the PIN ends every sign-in, this one too: sign straight back in with the new PIN.
+        const again = await supabase!.auth.signInWithPassword({ email: login, password: `minipev:${next.trim()}` });
+        if (again.error) return 'PIN changed. Please sign in again with your new PIN.';
+        await refresh();
+        return null;
       },
       async removeCrew(name) {
         const { error } = await supabase!.from('crew').delete().eq('name', name);

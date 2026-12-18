@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
+import { ChangePinForm } from '@/components/ChangePin';
 import { B, Button, Card, ErrorText, Field, H3, P, Row, Screen, confirmAsync, notify, toast } from '@/components/ui';
 import { CONFIG } from '@/lib/config';
 import { colors } from '@/lib/theme';
@@ -90,6 +91,7 @@ export default function Settings() {
           {online ? <Button title={store.isAdmin ? 'Manage crew' : 'View crew'} onPress={() => router.push('/crew')} /> : null}
           <Button title={online ? 'Sign out' : 'Lock / switch crew member'} onPress={store.lock} />
         </Row>
+        {online ? <MyPin /> : null}
       </Card>
 
       <Card>
@@ -141,6 +143,23 @@ export default function Settings() {
 type Danger = { word: 'ERASE' | 'RESTORE'; text?: string } | null;
 
 /** Admins keep the model lists that the register form offers in its dropdown, one list per race class. */
+/** "Change my PIN": any signed-in crew member, needs their current PIN. */
+function MyPin() {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ marginTop: 10 }}>
+      {open ? (
+        <View style={{ borderLeftWidth: 3, borderLeftColor: colors.lineStrong, paddingLeft: 12, marginTop: 4 }}>
+          <ChangePinForm onDone={() => setOpen(false)} />
+          <Button small variant="ghost" title="Cancel" onPress={() => setOpen(false)} style={{ marginTop: 8, alignSelf: 'flex-start' }} />
+        </View>
+      ) : (
+        <Button small title="Change my PIN" onPress={() => setOpen(true)} style={{ alignSelf: 'flex-start' }} />
+      )}
+    </View>
+  );
+}
+
 function DeviceModelsCard() {
   const store = useStore();
   const saved = store.data.deviceModels ?? {};

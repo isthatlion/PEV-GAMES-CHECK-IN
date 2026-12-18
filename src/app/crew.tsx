@@ -1,4 +1,5 @@
 /* Crew list: who may sign in. Admins add crew, set PINs, and choose who else is an admin. */
+import { ChangePinForm } from '@/components/ChangePin';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { B, Badge, Button, Card, Checkbox, ErrorText, Field, H3, P, Row, Screen, confirmAsync, toast } from '@/components/ui';
@@ -31,7 +32,7 @@ export default function Crew() {
     if (!msg) msg = await setPin(n, pin);
     setBusy(false);
     if (msg) return setErr(msg.includes('duplicate') ? 'That name is too close to someone already on the crew' : msg);
-    toast(`${n} added — PIN set`);
+    toast(`${n} added — temporary PIN set`);
     setName('');
     setPinText('');
     setAdmin(false);
@@ -43,15 +44,16 @@ export default function Crew() {
         <Card>
           <H3>Add crew member</H3>
           <P muted small>
-            They sign in by picking their name and typing their PIN. Tell them their PIN in person. The name is also how their
-            actions show in the activity log, so use one people recognise (e.g. “Sam B”).
+            Give them a temporary PIN and tell it to them in person. The first time they sign in, the app asks them to pick
+            their own PIN, so you won’t know it. The name is also how their actions show in the activity log, so use one people
+            recognise (e.g. “Sam B”).
           </P>
           <View style={{ height: 10 }} />
           <Row>
             <Field half label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
             <Field
               half
-              label="PIN (6–8 digits)"
+              label="Temporary PIN (6–8 digits)"
               value={pin}
               onChangeText={(t) => setPinText(digits(t))}
               keyboardType="number-pad"
@@ -95,7 +97,7 @@ function CrewRow({ m }: { m: CrewMember }) {
     if (bad) return setErr(bad);
     const msg = await setPin(m.name, pin);
     if (msg) return setErr(msg);
-    toast(me ? 'Your PIN was changed — sign in again with the new one' : `PIN set for ${m.name}`);
+    toast(`Temporary PIN set for ${m.name}: they'll pick their own when they sign in`);
     setEditing(false);
     setPinText('');
     setErr('');
@@ -111,10 +113,11 @@ function CrewRow({ m }: { m: CrewMember }) {
         </View>
         {m.isAdmin ? <Badge label="ADMIN" bg={colors.badBg} fg={colors.brandBright} /> : null}
         {!m.hasPin ? <Badge label="NO PIN — CAN'T SIGN IN" bg={colors.todoBg} fg={colors.warn} /> : null}
+        {m.hasPin && m.mustChangePin ? <Badge label="TEMPORARY PIN" bg={colors.todoBg} fg={colors.warn} /> : null}
       </View>
       {isAdmin ? (
         <Row>
-          <Button small title={m.hasPin ? 'Reset PIN' : 'Set PIN'} onPress={() => setEditing(!editing)} />
+          <Button small title={me ? 'Change my PIN' : m.hasPin ? 'Reset PIN (temporary)' : 'Set temporary PIN'} onPress={() => setEditing(!editing)} />
           {!me ? (
             <>
               <Button
@@ -139,12 +142,16 @@ function CrewRow({ m }: { m: CrewMember }) {
           ) : null}
         </Row>
       ) : null}
-      {editing ? (
+      {editing && me ? (
+        <View style={{ borderLeftWidth: 3, borderLeftColor: colors.lineStrong, paddingLeft: 12 }}>
+          <ChangePinForm onDone={() => setEditing(false)} />
+        </View>
+      ) : editing ? (
         <View style={{ gap: 4 }}>
           <Row style={{ alignItems: 'flex-end' }}>
             <Field
               half
-              label={`New PIN for ${m.name}`}
+              label={`Temporary PIN for ${m.name}`}
               value={pin}
               onChangeText={(t) => setPinText(digits(t))}
               keyboardType="number-pad"
@@ -155,7 +162,7 @@ function CrewRow({ m }: { m: CrewMember }) {
             <Button small variant="primary" title="Save PIN" onPress={savePin} />
           </Row>
           <ErrorText>{err}</ErrorText>
-          <P muted small>A new PIN signs {me ? 'you' : m.name} out on every device.</P>
+          <P muted small>Signs {m.name} out on every device. Tell them the PIN in person; they’ll choose their own next sign-in.</P>
         </View>
       ) : null}
     </View>

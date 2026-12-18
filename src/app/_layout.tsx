@@ -9,6 +9,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, Text, View } from 'react-native';
+import { ChangePinScreen } from '@/components/ChangePin';
 import { LockScreen } from '@/components/LockScreen';
 import { SyncBanner } from '@/components/SyncStatus';
 import { Loading, ToastHost } from '@/components/ui';
@@ -54,6 +55,7 @@ function Gate() {
   const { ready, crew } = useStore();
   if (!ready) return <Loading />;
   if (!crew) return <LockScreen />;
+  if (crew.mustChangePin) return <ChangePinScreen />;
   return (
     <View style={{ flex: 1 }}>
       <SyncBanner />
