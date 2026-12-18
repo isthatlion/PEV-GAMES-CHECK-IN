@@ -85,6 +85,15 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 - [x] Website: Content-Security-Policy + Referrer-Policy added at deploy (scripts/web-security-meta.mjs); refuses to run inside another site's frame.
 - Left as is: 6 moderate `npm audit` items are build tools only; public crew name list is needed for the sign-in dropdown.
 
+**VIP guests** (built Dec 18, NOT pushed until checked in Expo Go)
+- [x] Edit details → "VIP guest" checkbox (racers + spectators) → "Bring them to" dropdown of Staff profiles (+ Other) and an optional note.
+- [x] Gold VIP banner on the profile; checking them in pops up "VIP: take X to Y"; Needs attention shows "VIP arrived — take to Y" until someone taps "Greeted" (logged with who/when; can undo).
+- [x] People list: VIP badge + "VIP" filter; search "vip" finds them. Excel export has VIP columns.
+- [x] Ticket import: any ticket type with "VIP" in it marks the person VIP (plain "VIP" ticket = Spectator); preview lists them under CHECK THESE to pick a greeter.
+- [ ] **You:** run `supabase/08-vip.sql` in Supabase before using VIP on the live site (also stamps the real "greeted by" name).
+- [ ] Later: heads-up notification to the greeter (tabled Dec 18).
+- Note: re-importing doesn't add VIP to someone already in the app; tick it in Edit details.
+
 ### Decisions to make
 - [ ] How long to keep waivers and records after the event. Check with whoever writes the waiver.
 - [ ] Whether to bring back phone numbers and emails later. Flip `collectContactInfo` to `true`.
@@ -97,6 +106,6 @@ Phase 1 (data safety) is DONE: edit-overwrite fix (#19), PINs (#20), admin-only 
 ## Good to know
 
 - Sign-in: name + PIN. Only admins can create logins (by setting a PIN). A new PIN signs that person out everywhere.
-- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first), then `05-device-models.sql`, `06-second-class-import.sql` and `07-security.sql`. Then turn off "Confirm email" and "Allow new users to sign up" (Authentication → Sign In / Providers → Email).
+- Database setup for a fresh Supabase project: run `supabase/setup.sql`, then `02-name-sign-in.sql`, `03-clear-contact-info.sql` (optional) and `04-pins.sql` (change the PIN on its last line first), then `05-device-models.sql`, `06-second-class-import.sql`, `07-security.sql` and `08-vip.sql`. Then turn off "Confirm email" and "Allow new users to sign up" (Authentication → Sign In / Providers → Email).
 - Settings live in `.env.local`, which is not in git; see `.env.example`. Without it, the app runs in device-only mode with the passcode from `config.ts`.
 - To run locally: `npx expo start --port 8082`, then scan the QR code with Expo Go, or open http://localhost:8082.

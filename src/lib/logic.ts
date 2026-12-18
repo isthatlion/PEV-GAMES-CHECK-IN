@@ -49,11 +49,16 @@ export function classLabel(p: Person) {
   return `${p.deviceType || '?'} + ${sc.deviceType || `${secondClassChoices(p).join(' or ')}?`}`;
 }
 
+/** VIP who has arrived (checked in) but hasn't been brought to their greeter yet. */
+export const vipWaiting = (p: Person) => !!p.vip && !!p.checkedInAt && !p.vip.greetedAt;
+export const vipGreeter = (p: Person) => p.vip?.greetWith || 'the greeter (not picked yet)';
+
 export function attentionReason(p: Person): string | null {
   const sc = p.secondClass;
   if (p.deviceCheck?.result === 'fail') return `Failed device inspection${sc ? ` (${p.deviceType})` : ''}`;
   if (sc?.deviceCheck?.result === 'fail') return `Failed device inspection (${sc.deviceType || '2nd class'})`;
   if (p.gearCheck?.result === 'fail') return 'Failed gear inspection';
+  if (vipWaiting(p)) return p.vip?.greetWith ? `VIP arrived — take to ${p.vip.greetWith}` : 'VIP arrived — pick who greets them';
   if (p.checkedInAt && !p.waiver) return 'Checked in without a waiver';
   if (p.role === 'racer' && p.checkedInAt && sc && !sc.deviceType) return 'Checked in — confirm 2nd race class';
   if (p.role === 'racer' && p.checkedInAt && (!p.deviceCheck || !p.gearCheck || (sc && !sc.deviceCheck)))
@@ -103,6 +108,11 @@ export function exportTable(people: Person[]): { header: string[]; rows: XCell[]
     ['Gear check notes', (p) => p.gearCheck?.notes],
     ['Cleared', (p) => (isCleared(p) ? 'Yes' : 'No')],
     ['Registered at', (p) => when(p.createdAt)],
+    ['VIP', (p) => (p.vip ? 'Yes' : '')],
+    ['VIP greet with', (p) => p.vip?.greetWith],
+    ['VIP note', (p) => p.vip?.note],
+    ['VIP greeted at', (p) => when(p.vip?.greetedAt)],
+    ['VIP greeted by', (p) => p.vip?.greetedBy],
     ['Notes', (p) => p.notes],
   ];
   const cols = CONFIG.collectContactInfo ? allCols : allCols.filter(([h]) => !contactCols.has(h));

@@ -8,7 +8,7 @@ import { fullName, isCleared } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import { colors, font, maxWidth } from '@/lib/theme';
 
-type Status = 'all' | 'pending' | 'cleared';
+type Status = 'all' | 'pending' | 'cleared' | 'vip';
 
 export default function People() {
   const { data } = useStore();
@@ -46,11 +46,11 @@ export default function People() {
     const term = q.trim().toLowerCase();
     return all
       .filter((p) => role === 'all' || p.role === role)
-      .filter((p) => status === 'all' || (status === 'cleared') === isCleared(p))
+      .filter((p) => status === 'all' || (status === 'vip' ? !!p.vip : (status === 'cleared') === isCleared(p)))
       .filter(
         (p) =>
           !term ||
-          [fullName(p), p.bib, p.phone, p.email, p.deviceType, p.deviceDesc, p.secondClass?.deviceType, p.secondClass?.deviceDesc, p.notes].some((v) => String(v || '').toLowerCase().includes(term))
+          [fullName(p), p.bib, p.phone, p.email, p.deviceType, p.deviceDesc, p.secondClass?.deviceType, p.secondClass?.deviceDesc, p.notes, p.vip ? `vip ${p.vip.greetWith} ${p.vip.note}` : ''].some((v) => String(v || '').toLowerCase().includes(term))
       )
       .sort(
         (a, b) =>
@@ -86,6 +86,7 @@ export default function People() {
         <Chip label="Any status" on={status === 'all'} onPress={() => setStatus('all')} />
         <Chip label="Not cleared" on={status === 'pending'} onPress={() => setStatus('pending')} />
         <Chip label="Cleared" on={status === 'cleared'} onPress={() => setStatus('cleared')} />
+        <Chip label={`VIP ${all.filter((p) => p.vip).length}`} on={status === 'vip'} onPress={() => setStatus('vip')} />
       </ScrollView>
       {filtered ? (
         <View style={s.clearRow}>

@@ -25,6 +25,8 @@ export const colors = {
   warn: '#FBBF24',
   todoBg: 'rgba(255,255,255,0.07)',
   noteBg: 'rgba(251,191,36,0.12)',
+  vip: '#F5C542', // VIP guests (gold)
+  vipBg: 'rgba(245,197,66,0.14)',
 };
 
 export const roleColors: Record<string, { bg: string; fg: string }> = {

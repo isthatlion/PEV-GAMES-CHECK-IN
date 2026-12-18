@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fullName, isCleared, steps } from '@/lib/logic';
 import { colors, font } from '@/lib/theme';
 import type { Person } from '@/lib/types';
-import { Bib, RoleBadge, StepPills } from './ui';
+import { Badge, Bib, RoleBadge, StepPills } from './ui';
 
 export function PersonRow({ p, reason }: { p: Person; reason?: string }) {
   return (
@@ -13,10 +13,11 @@ export function PersonRow({ p, reason }: { p: Person; reason?: string }) {
           <View style={s.line}>
             <Text style={s.name}>{fullName(p)}</Text>
             <Bib bib={p.bib} />
+            {p.vip ? <Badge label={p.vip.greetedAt ? 'VIP ✓' : 'VIP'} bg={colors.vip} fg="#1A1400" /> : null}
           </View>
           <View style={[s.line, { marginTop: 4 }]}>
             <RoleBadge role={p.role} />
-            {reason ? <Text style={s.warn}>{reason}</Text> : isCleared(p) ? <Text style={s.ok}>Cleared</Text> : null}
+            {reason ? <Text style={[s.warn, reason.startsWith('VIP') ? { color: colors.vip } : null]}>{reason}</Text> : isCleared(p) ? <Text style={s.ok}>Cleared</Text> : null}
           </View>
         </View>
         {reason ? <Text style={s.chev}>›</Text> : <StepPills steps={steps(p)} />}

@@ -7,6 +7,7 @@
  *   "...EUC Race..."        → Racer, class EUC
  *   "...Onewheel Race..."   → Racer, class Onewheel
  *   "...Spectator..."       → Spectator
+ *   "VIP" anywhere in the name → also marked VIP (a plain "VIP" ticket is a Spectator); crew pick who greets them.
  * Event name, location and ticket quantity are ignored; the TOTALS line is skipped.
  *
  * Extra tickets under one name (3 EUC tickets, a racer's spectator ticket, 2 spectator tickets) become
@@ -18,7 +19,7 @@ import { blankPerson } from './logic';
 import type { Person, PersonFields, Role } from './types';
 
 export type TicketKind = 'race' | 'secondary' | 'spectator' | 'unknown';
-type Ticket = { line: number; first: string; last: string; type: string; kind: TicketKind; cls: string };
+type Ticket = { line: number; first: string; last: string; type: string; kind: TicketKind; cls: string; vip: boolean };
 
 export type Planned = {
   fields: PersonFields & Partial<Person>;
@@ -80,15 +81,21 @@ export function tidyName(n: string) {
 const keyOf = (first: string, last: string) => `${first} ${last}`.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /* ---------- tickets ---------- */
-export function classify(type: string): { kind: TicketKind; cls: string } {
+export function classify(type: string): { kind: TicketKind; cls: string; vip: boolean } {
   const t = type.toLowerCase();
-  if (/secondary/.test(t)) return { kind: 'secondary', cls: '' };
-  if (/e-?\s?skate\s+race/.test(t)) return { kind: 'race', cls: 'E-Skate' };
-  if (/\beuc\s+race/.test(t)) return { kind: 'race', cls: 'EUC' };
-  if (/one\s?wheel\s+race/.test(t)) return { kind: 'race', cls: 'Onewheel' };
-  if (/spectator/.test(t)) return { kind: 'spectator', cls: '' };
-  return { kind: 'unknown', cls: '' };
+  const vip = /\bvip\b/.test(t);
+  if (/secondary/.test(t)) return { kind: 'secondary', cls: '', vip };
+  if (/e-?\s?skate\s+race/.test(t)) return { kind: 'race', cls: 'E-Skate', vip };
+  if (/\beuc\s+race/.test(t)) return { kind: 'race', cls: 'EUC', vip };
+  if (/one\s?wheel\s+race/.test(t)) return { kind: 'race', cls: 'Onewheel', vip };
+  if (/spectator/.test(t) || vip) return { kind: 'spectator', cls: '', vip };
+  return { kind: 'unknown', cls: '', vip };
 }
+
+const VIP_NOTE = 'VIP ticket';
+const vipFrom = (on: boolean): Partial<Person> =>
+  on ? { vip: { greetWith: '', note: VIP_NOTE, greetedAt: null, greetedBy: null } } : {};
+const VIP_FLAG = 'VIP: pick which staff member greets them (Edit details).';
 
 /** The 2nd class a Secondary ticket gives: the other of Onewheel / E-Skate, or '' (confirm on the day) after EUC. */
 function secondFor(main: string) {
@@ -118,10 +125,10 @@ export function planImport(csv: string, existing: Person[], who: string): Import
     const type = (r[iType] ?? '').trim();
     if (/^totals?$/i.test(first) || (!first && !last)) return;
     plan.tickets++;
-    const { kind, cls } = classify(type);
+    const { kind, cls, vip } = classify(type);
     if (kind === 'unknown') return plan.unknown.push({ line: i + 2, text: `${first} ${last} — "${type}"` });
     const k = keyOf(first, last);
-    people.set(k, [...(people.get(k) ?? []), { line: i + 2, first, last, type, kind, cls }]);
+    people.set(k, [...(people.get(k) ?? []), { line: i + 2, first, last, type, kind, cls, vip }]);
   });
 
   const exists = (first: string, last: string, role: Role) =>
@@ -143,7 +150,7 @@ export function planImport(csv: string, existing: Person[], who: string): Import
     const races = tickets.filter((t) => t.kind === 'race');
     const seconds = tickets.filter((t) => t.kind === 'secondary');
     const specs = tickets.filter((t) => t.kind === 'spectator');
-    const guests: { role: Role; cls: string; type: string }[] = [];
+    const guests: { role: Role; cls: string; type: string; vip: boolean }[] = [];
 
     // The person themself: a racer if they have any race ticket, otherwise a spectator.
     if (races.length || seconds.length) {
@@ -156,7 +163,7 @@ export function planImport(csv: string, existing: Person[], who: string): Import
         if (!second && r.cls !== main.cls && CONFIG.secondClassTypes.includes(r.cls)) {
           second = { deviceType: r.cls, deviceDesc: '', deviceCheck: null };
           notes.push(`Also from ticket list: ${r.type}`);
-        } else guests.push({ role: 'racer', cls: r.cls, type: r.type });
+        } else guests.push({ role: 'racer', cls: r.cls, type: r.type, vip: r.vip });
       }
       for (const t of seconds) {
         if (!main) {
@@ -178,15 +185,29 @@ export function planImport(csv: string, existing: Person[], who: string): Import
       if (exists(first, last, 'racer')) plan.skipped.push({ name, why: 'Racer already in the app' });
       else {
         const cls = main?.cls ?? '';
+        const vip = !!main?.vip || seconds.some((t) => t.vip);
         const label = [cls || 'class not set', second ? `+ ${second.deviceType || 'Onewheel or E-Skate?'}` : ''].filter(Boolean).join(' ');
-        plan.create.push({ fields: make('racer', first, last, { deviceType: cls, secondClass: second ?? undefined }, notes), summary: `Racer · ${label}`, flag });
+        plan.create.push({
+          fields: make('racer', first, last, { deviceType: cls, secondClass: second ?? undefined, ...vipFrom(vip) }, notes),
+          summary: `Racer · ${label}${vip ? ' · VIP' : ''}`,
+          flag,
+        });
         if (flag) plan.flags.push({ name, why: flag });
+        if (vip) plan.flags.push({ name, why: VIP_FLAG });
       }
-      for (const s of specs) guests.push({ role: 'spectator', cls: '', type: s.type });
+      for (const s of specs) guests.push({ role: 'spectator', cls: '', type: s.type, vip: s.vip });
     } else {
+      // A VIP ticket goes to the person themself before a plain spectator ticket does.
+      const own = specs.find((t) => t.vip) ?? specs[0];
       if (exists(first, last, 'spectator')) plan.skipped.push({ name, why: 'Spectator already in the app' });
-      else plan.create.push({ fields: make('spectator', first, last, {}, [`From ticket list: ${specs[0].type}`]), summary: 'Spectator' });
-      for (const s of specs.slice(1)) guests.push({ role: 'spectator', cls: '', type: s.type });
+      else {
+        plan.create.push({
+          fields: make('spectator', first, last, vipFrom(own.vip), [`From ticket list: ${own.type}`]),
+          summary: `Spectator${own.vip ? ' · VIP' : ''}`,
+        });
+        if (own.vip) plan.flags.push({ name, why: VIP_FLAG });
+      }
+      for (const s of specs.filter((t) => t !== own)) guests.push({ role: 'spectator', cls: '', type: s.type, vip: s.vip });
     }
 
     // Guest placeholders: "Guest of Alex Shi", or "Guest 1 of …", "Guest 2 of …" when there are several.
@@ -195,10 +216,10 @@ export function planImport(csv: string, existing: Person[], who: string): Import
       const gLast = `of ${name}`;
       if (exists(gFirst, gLast, g.role)) return plan.skipped.push({ name: `${gFirst} ${gLast}`, why: 'Guest already in the app' });
       plan.create.push({
-        fields: make(g.role, gFirst, gLast, g.role === 'racer' ? { deviceType: g.cls } : {}, [
+        fields: make(g.role, gFirst, gLast, { ...(g.role === 'racer' ? { deviceType: g.cls } : {}), ...vipFrom(g.vip) }, [
           `Guest of ${name} (extra "${g.type}" ticket bought under their name). Rename to the real person at check-in.`,
         ]),
-        summary: `${g.role === 'racer' ? `Racer · ${g.cls}` : 'Spectator'} · guest of ${name}`,
+        summary: `${g.role === 'racer' ? `Racer · ${g.cls}` : 'Spectator'}${g.vip ? ' · VIP' : ''} · guest of ${name}`,
         guestOf: name,
       });
     });

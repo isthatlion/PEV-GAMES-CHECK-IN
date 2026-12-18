@@ -3,9 +3,9 @@ import { useEffect, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { NotFound } from '@/components/NotFound';
 import { SignatureView } from '@/components/SignaturePad';
-import { B, Badge, Bib, Button, Card, H3, P, RoleBadge, Row, Screen, StepPills, confirmAsync, goBack, stateColors, toast } from '@/components/ui';
+import { B, Badge, Bib, Button, Card, H3, P, RoleBadge, Row, Screen, StepPills, confirmAsync, goBack, notify, stateColors, toast } from '@/components/ui';
 import { CONFIG } from '@/lib/config';
-import { checklistFor, fmtTime, fullName, inspTitle, isCleared, secondClassChoices, stepState, steps, type StepState } from '@/lib/logic';
+import { checklistFor, fmtTime, fullName, inspTitle, isCleared, secondClassChoices, stepState, steps, vipGreeter, type StepState } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import { colors, font } from '@/lib/theme';
 import type { InspectionKind, Person } from '@/lib/types';
@@ -22,6 +22,36 @@ function StepCard({ title, state, children }: { title: string; state: StepState;
       </View>
       {children}
     </Card>
+  );
+}
+
+function VipBanner({ p, onGreeted, onUndo }: { p: Person; onGreeted: () => void; onUndo: () => void }) {
+  const v = p.vip!;
+  const who = v.greetWith || 'a staff member (not picked yet — edit details to choose)';
+  return (
+    <View style={[s.vip, v.greetedAt ? { borderColor: colors.line } : null]}>
+      <Text style={s.vipTitle}>{v.greetedAt ? 'VIP · GREETED' : p.checkedInAt ? 'VIP HAS ARRIVED' : 'VIP GUEST'}</Text>
+      {v.greetedAt ? (
+        <P>
+          Brought to {v.greetWith || 'staff'} · marked by {v.greetedBy} · {fmtTime(v.greetedAt)}
+        </P>
+      ) : (
+        <Text style={s.vipText}>
+          {p.checkedInAt ? 'Take them to ' : 'When they arrive, take them to '}
+          <Text style={{ fontFamily: font.bold }}>{who}</Text> for a hello.
+        </Text>
+      )}
+      {v.note ? <P muted>{v.note}</P> : null}
+      {p.checkedInAt ? (
+        <Row style={{ marginTop: 6 }}>
+          {v.greetedAt ? (
+            <Button small variant="ghost" title="Undo greeted" onPress={onUndo} />
+          ) : (
+            <Button small variant="primary" title="Greeted ✓" onPress={onGreeted} />
+          )}
+        </Row>
+      ) : null}
+    </View>
   );
 }
 
@@ -54,6 +84,19 @@ export default function PersonScreen() {
     checkin: () => {
       store.update(id, { checkedInAt: new Date().toISOString(), checkedInBy: crew }, 'Checked in');
       toast(`${name} checked in`);
+      if (p.vip && !p.vip.greetedAt)
+        notify(`VIP: take ${name} to ${vipGreeter(p)}`, 'Bring them over for a hello first, then tap "Greeted" on their profile.');
+    },
+    greeted: () => {
+      const latest = store.get(id)?.vip ?? p.vip;
+      if (!latest) return;
+      store.update(id, { vip: { ...latest, greetedAt: new Date().toISOString(), greetedBy: crew } }, `VIP greeted by ${latest.greetWith || 'staff'}`);
+      toast(`${name} marked as greeted`);
+    },
+    undoGreeted: async () => {
+      const latest = store.get(id)?.vip ?? p.vip;
+      if (latest && (await confirmAsync(`Undo "greeted" for ${name}?`, '', 'Undo')))
+        store.update(id, { vip: { ...latest, greetedAt: null, greetedBy: null } }, 'VIP greeting undone');
     },
     undoCheckin: async () => {
       if (await confirmAsync(`Undo check-in for ${name}?`, '', 'Undo'))
@@ -90,8 +133,10 @@ export default function PersonScreen() {
             <RoleBadge role={p.role} />
             <Bib bib={p.bib} />
             {p.isMinor ? <Badge label="MINOR" bg="#FEF3C7" fg="#92400E" /> : null}
+            {p.vip ? <Badge label="VIP" bg={colors.vip} fg="#1A1400" /> : null}
           </Row>
         </View>
+        {p.vip ? <VipBanner p={p} onGreeted={act.greeted} onUndo={act.undoGreeted} /> : null}
         <View style={[s.banner, cleared ? { backgroundColor: colors.okSolid, borderColor: colors.ok } : { backgroundColor: colors.badBg, borderColor: colors.brand }]}>
           <Text style={[s.bannerText, { color: cleared ? '#fff' : colors.bad }]}>
             {cleared ? (p.role === 'racer' ? '✓ CLEARED TO RACE' : '✓ CLEARED') : 'NOT CLEARED'}
@@ -289,6 +334,9 @@ function InspectionCard({ p, kind, second }: { p: Person; kind: InspectionKind; 
 }
 
 const s = StyleSheet.create({
+  vip: { borderWidth: 2, borderColor: colors.vip, backgroundColor: colors.vipBg, borderRadius: 2, padding: 12, gap: 4 },
+  vipTitle: { fontFamily: font.display, fontSize: 22, letterSpacing: 1, color: colors.vip },
+  vipText: { fontFamily: font.body, fontSize: 16, color: colors.ink },
   name: { fontFamily: font.display, fontSize: 38, lineHeight: 40, letterSpacing: 1, color: colors.ink },
   banner: { borderRadius: 2, padding: 12, alignItems: 'center', borderWidth: 1 },
   bannerText: { fontFamily: font.display, fontSize: 26, letterSpacing: 3, paddingTop: 2 },

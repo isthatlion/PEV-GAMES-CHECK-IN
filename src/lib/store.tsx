@@ -112,6 +112,7 @@ const COLS: [keyof Person, string][] = [
   // Newer columns (supabase/06-second-class-import.sql). Only sent when a person actually has them.
   ['secondClass', 'second_class'],
   ['importBatch', 'import_batch'],
+  ['vip', 'vip'],
 ];
 function toRow(p: Partial<Person>): Record<string, unknown> {
   const row: Record<string, unknown> = {};

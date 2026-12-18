@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { CONFIG } from '@/lib/config';
 import { colors } from '@/lib/theme';
-import { blankPerson, secondClassChoices } from '@/lib/logic';
+import { blankPerson, fullName, secondClassChoices } from '@/lib/logic';
 import { useStore } from '@/lib/store';
 import type { Person, PersonFields, Role } from '@/lib/types';
 import { Button, Card, Checkbox, ErrorText, Field, H3, Label, P, RequiredNote, Segmented, Select } from './ui';
@@ -11,6 +11,38 @@ const OTHER = 'Other (type it in)';
 
 const sameSecond = (a?: PersonFields['secondClass'], b?: PersonFields['secondClass']) =>
   (!a && !b) || (!!a && !!b && a.deviceType === b.deviceType && a.deviceDesc === b.deviceDesc);
+
+const sameVip = (a?: PersonFields['vip'], b?: PersonFields['vip']) =>
+  (!a && !b) || (!!a && !!b && a.greetWith === b.greetWith && a.note === b.note);
+
+/** Who greets a VIP: a dropdown of staff profiles plus "Other", or a plain box if there are no staff yet. */
+function GreeterPicker({ staff, value, onChange }: { staff: string[]; value: string; onChange: (v: string) => void }) {
+  const [other, setOther] = useState(() => !!value && !staff.includes(value));
+  if (!staff.length)
+    return (
+      <>
+        <Field label="Bring them to" value={value} onChangeText={onChange} placeholder="Name of the staff member" autoCapitalize="words" />
+        <P small muted style={{ marginTop: -8, marginBottom: 10 }}>
+          Tip: register staff as people (role Staff) to pick them from a list.
+        </P>
+      </>
+    );
+  return (
+    <>
+      <Label>Bring them to</Label>
+      <Select
+        value={other ? OTHER : staff.includes(value) ? value : ''}
+        options={[...staff, OTHER]}
+        placeholder="Pick a staff member…"
+        onChange={(v) => {
+          setOther(v === OTHER);
+          onChange(v === OTHER ? (staff.includes(value) ? '' : value) : v);
+        }}
+      />
+      {other ? <Field label="Other — type their name" value={value} onChangeText={onChange} autoFocus autoCapitalize="words" /> : null}
+    </>
+  );
+}
 
 /** Make / model: a dropdown of the admin's list for this class plus "Other", or a plain box if there's no list. */
 function ModelPicker({ models, value, onChange }: { models: string[]; value: string; onChange: (v: string) => void }) {
@@ -43,7 +75,7 @@ type Props = {
 /** The fields this form edits. Everything else on a person is changed by its own screen. */
 const FORM_FIELDS = [
   'role', 'firstName', 'lastName', 'phone', 'email', 'isMinor', 'guardianName', 'guardianPhone',
-  'emergencyName', 'emergencyPhone', 'bib', 'deviceType', 'deviceDesc', 'notes', 'secondClass',
+  'emergencyName', 'emergencyPhone', 'bib', 'deviceType', 'deviceDesc', 'notes', 'secondClass', 'vip',
 ] as const satisfies readonly (keyof PersonFields)[];
 
 export function PersonForm({ existing, onSaved, onCancel }: Props) {
@@ -64,6 +96,11 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
       ...cur,
       secondClass: changes === null ? null : { deviceType: '', deviceDesc: '', ...(cur.secondClass ?? {}), ...changes },
     }));
+  const canVip = f.role === 'racer' || f.role === 'spectator';
+  const vip = f.vip ?? null;
+  const setVip = (changes: Partial<NonNullable<PersonFields['vip']>> | null) =>
+    setF((cur) => ({ ...cur, vip: changes === null ? null : { greetWith: '', note: '', ...(cur.vip ?? {}), ...changes } }));
+  const staff = [...new Set(store.data.people.filter((o) => o.role === 'staff').map(fullName))].sort((a, b) => a.localeCompare(b));
   const set = (k: keyof PersonFields) => (v: string) => setF((cur) => ({ ...cur, [k]: v }));
   const bad = (k: string) => invalid.has(k);
 
@@ -83,6 +120,8 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
     if (!CONFIG.collectContactInfo) clean.phone = clean.email = clean.guardianPhone = clean.emergencyPhone = '';
     if (clean.role !== 'racer') clean.bib = clean.deviceType = clean.deviceDesc = '';
     if (clean.role !== 'racer' && clean.secondClass) clean.secondClass = null;
+    if (clean.role !== 'racer' && clean.role !== 'spectator' && clean.vip) clean.vip = null;
+    if (clean.vip) clean.vip = { ...clean.vip, greetWith: clean.vip.greetWith.trim(), note: clean.vip.note.trim() };
     if (clean.secondClass) {
       if (clean.secondClass.deviceType && clean.secondClass.deviceType === clean.deviceType) {
         setInvalid(new Set(['secondClass']));
@@ -106,13 +145,22 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
       // inspections from here: this phone's copy may be out of date and would undo other crew's work.
       const changes: Partial<PersonFields> = {};
       for (const k of FORM_FIELDS)
-        if (k === 'secondClass' ? !sameSecond(clean.secondClass, existing.secondClass) : clean[k] !== existing[k])
+        if (
+          k === 'secondClass' ? !sameSecond(clean.secondClass, existing.secondClass)
+          : k === 'vip' ? !sameVip(clean.vip, existing.vip)
+          : clean[k] !== existing[k]
+        )
           (changes as Record<string, unknown>)[k] = clean[k];
       // Keep the 2nd device's inspection from the latest copy: only class and model are edited here.
       if (changes.secondClass) {
         const latest = store.get(existing.id)?.secondClass;
         const sameClass = latest?.deviceType === changes.secondClass.deviceType;
         changes.secondClass = { ...changes.secondClass, deviceCheck: sameClass ? latest?.deviceCheck ?? null : null };
+      }
+      // Keep "greeted" from the latest copy: only greeter and note are edited here.
+      if (changes.vip) {
+        const latest = store.get(existing.id)?.vip;
+        changes.vip = { ...changes.vip, greetedAt: latest?.greetedAt ?? null, greetedBy: latest?.greetedBy ?? null };
       }
       if (Object.keys(changes).length) store.update(existing.id, changes, 'Edited details');
       onSaved(existing.id);
@@ -224,6 +272,22 @@ export function PersonForm({ existing, onSaved, onCancel }: Props) {
                   onChange={(v) => setSecond({ deviceDesc: v })}
                 />
               )}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+
+      {canVip ? (
+        <>
+          <Checkbox
+            checked={!!vip}
+            onChange={(on) => setVip(on ? {} : null)}
+            label="VIP guest — bring them to a staff member for a hello when they arrive"
+          />
+          {vip ? (
+            <View style={{ borderLeftWidth: 3, borderLeftColor: colors.vip, paddingLeft: 12, marginBottom: 8 }}>
+              <GreeterPicker staff={staff} value={vip.greetWith} onChange={(v) => setVip({ greetWith: v })} />
+              <Field label="VIP note (optional)" value={vip.note} onChangeText={(v) => setVip({ note: v })} placeholder="e.g. Sponsor guest, friend of the owner" />
             </View>
           ) : null}
         </>

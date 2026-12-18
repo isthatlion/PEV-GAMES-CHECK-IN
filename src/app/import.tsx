@@ -32,13 +32,13 @@ export default function ImportScreen() {
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  // Online: the database needs supabase/06-second-class-import.sql first.
+  // Online: the database needs supabase/06-second-class-import.sql and 08-vip.sql first.
   const [dbReady, setDbReady] = useState<boolean | null>(online ? null : true);
   useEffect(() => {
     if (!online) return;
     supabase!
       .from('people')
-      .select('second_class, import_batch')
+      .select('second_class, import_batch, vip')
       .limit(1)
       .then(({ error }) => setDbReady(!error));
   }, [online]);
@@ -96,8 +96,8 @@ export default function ImportScreen() {
       {dbReady === false ? (
         <Card style={{ borderColor: colors.warn }}>
           <ErrorText>
-            The database needs one update first: run supabase/06-second-class-import.sql in Supabase → SQL Editor, then
-            come back.
+            The database needs an update first: run supabase/06-second-class-import.sql and supabase/08-vip.sql in Supabase →
+            SQL Editor, then come back.
           </ErrorText>
         </Card>
       ) : null}

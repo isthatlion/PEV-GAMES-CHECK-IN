@@ -32,6 +32,12 @@ export type Inspection = {
  */
 export type SecondClass = { deviceType: string; deviceDesc: string; deviceCheck?: Inspection | null };
 
+/**
+ * A guest-list VIP: on arrival, crew bring them to a staff member for a hello.
+ * greetWith '' means "not picked yet". greetedAt is set when someone taps "Greeted".
+ */
+export type Vip = { greetWith: string; note: string; greetedAt?: string | null; greetedBy?: string | null };
+
 export type LogEntry = { at: string; by: string; action: string };
 
 export type Person = {
@@ -57,6 +63,7 @@ export type Person = {
   deviceCheck?: Inspection | null;
   gearCheck?: Inspection | null;
   secondClass?: SecondClass | null;
+  vip?: Vip | null;
   /** Set on profiles created by "Import ticket list", so one import can be undone as a batch. */
   importBatch?: string | null;
   log: LogEntry[];
